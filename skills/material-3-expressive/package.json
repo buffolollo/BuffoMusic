@@ -1,0 +1,36 @@
+{
+  "name": "expressive-kit",
+  "version": "0.2.0",
+  "private": true,
+  "description": "Material 3 Expressive design system and AI skill: tokens, React components, Compose theme and guidelines.",
+  "main": "components/bundle.js",
+  "types": "components/index.d.ts",
+  "style": "components/bundle.css",
+  "exports": {
+    ".": "./components/bundle.js",
+    "./tokens": "./tokens/tokens.mjs",
+    "./tokens.json": "./tokens/tokens.json",
+    "./tokens.css": "./tokens/tokens.css",
+    "./styles.css": "./components/bundle.css"
+  },
+  "files": [
+    "SKILL.md",
+    "LICENSE",
+    "tokens",
+    "components",
+    "android",
+    "docs",
+    "templates"
+  ],
+  "peerDependencies": {
+    "react": "^18.3.1",
+    "react-dom": "^18.3.1"
+  },
+  "scripts": {
+    "build": "python3 scripts/build.py",
+    "images": "node scripts/screenshots.mjs",
+    "site": "python3 scripts/build_site.py",
+    "validate": "python3 scripts/validate_skill.py"
+  },
+  "license": "MIT"
+}

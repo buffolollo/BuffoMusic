@@ -1,0 +1,1220 @@
+package com.buffomusic.app.ui.player
+
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.QueueMusic
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Favorite
+import androidx.compose.material.icons.filled.FavoriteBorder
+import androidx.compose.material.icons.filled.GraphicEq
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.MusicNote
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.PlaylistAdd
+import androidx.compose.material.icons.filled.Repeat
+import androidx.compose.material.icons.filled.RepeatOne
+import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledIconToggleButton
+import androidx.compose.material3.FloatingActionButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.media3.common.Player
+import androidx.media3.common.util.UnstableApi
+import coil.compose.AsyncImage
+import coil.request.ImageRequest
+import com.buffomusic.app.ui.components.formatDuration
+import com.buffomusic.app.ui.playlists.PlaylistsViewModel
+import com.buffomusic.app.ui.theme.BuffoMotion
+import com.buffomusic.app.ui.theme.BuffoType
+import com.buffomusic.app.ui.theme.HeroShape
+import com.buffomusic.core.media.PlayerSnapshot
+import kotlinx.coroutines.launch
+import kotlin.math.abs
+
+private data class TrackText(val title: String, val artist: String)
+
+/**
+ * Now playing — an editorial, album-first layout.
+ *
+ * One hero (the cover), one primary action (play), tonal containment instead of lines,
+ * springs for every state change, and a compact/wide layout that keeps the controls in
+ * reach on phones, landscape phones and tablets.
+ */
+@UnstableApi
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun PlayerScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+    viewModel: PlayerViewModel = hiltViewModel(),
+    playlistsViewModel: PlaylistsViewModel = hiltViewModel(),
+) {
+    val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
+    val progress by viewModel.progress.collectAsStateWithLifecycle()
+    val controller by viewModel.controller.collectAsStateWithLifecycle()
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
+    val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
+    val shuffleEnabled by viewModel.shuffleEnabled.collectAsStateWithLifecycle()
+
+    var showQueue by remember { mutableStateOf(false) }
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+
+    LaunchedEffect(Unit) { viewModel.onScreenVisible() }
+
+    val isFavorite = snapshot.mediaId?.let { favoriteIds.contains(it) } == true
+    val currentQueueIndex = queue.indexOfFirst { it.isCurrent }
+    val queuePosition = if (currentQueueIndex >= 0 && queue.isNotEmpty()) {
+        "${currentQueueIndex + 1} / ${queue.size}"
+    } else {
+        null
+    }
+    val upNext = if (currentQueueIndex >= 0) {
+        queue.getOrNull(currentQueueIndex + 1)
+    } else {
+        queue.getOrNull(1)
+    }
+
+    val addToPlaylist = {
+        val mediaController = controller
+        if (mediaController != null) {
+            scope.launch {
+                viewModel.currentSong(mediaController)?.let { song ->
+                    playlistsViewModel.addSong(song.id, song)
+                }
+            }
+        }
+        Unit
+    }
+
+    Scaffold(
+        modifier = modifier,
+        containerColor = MaterialTheme.colorScheme.background,
+        topBar = {
+            NowPlayingTopBar(
+                onBack = onBack,
+                queueCount = queue.size,
+                onQueue = { showQueue = true },
+                onAddToPlaylist = addToPlaylist,
+            )
+        },
+    ) { padding ->
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .background(
+                    Brush.verticalGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.surfaceContainerLow,
+                            MaterialTheme.colorScheme.background,
+                        ),
+                    ),
+                ),
+        ) {
+            BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+                val wide = maxWidth >= 600.dp
+                if (wide) {
+                    val artworkSize = minOf(maxHeight - 40.dp, maxWidth * 0.40f)
+                        .coerceIn(180.dp, 380.dp)
+                    WideNowPlaying(
+                        artworkSize = artworkSize,
+                        snapshot = snapshot,
+                        progress = progress,
+                        queuePosition = queuePosition,
+                        upNext = upNext,
+                        isFavorite = isFavorite,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onSeek = viewModel::seek,
+                        onShuffle = viewModel::toggleShuffle,
+                        onPrevious = viewModel::skipPrevious,
+                        onTogglePlay = viewModel::togglePlay,
+                        onNext = viewModel::skipNext,
+                        onRepeat = viewModel::cycleRepeat,
+                        onOpenQueue = { showQueue = true },
+                    )
+                } else {
+                    val artworkSize = minOf(maxWidth - 44.dp, maxHeight * 0.40f)
+                        .coerceIn(180.dp, 320.dp)
+                    CompactNowPlaying(
+                        artworkSize = artworkSize,
+                        snapshot = snapshot,
+                        progress = progress,
+                        queuePosition = queuePosition,
+                        upNext = upNext,
+                        isFavorite = isFavorite,
+                        shuffleEnabled = shuffleEnabled,
+                        repeatMode = repeatMode,
+                        onToggleFavorite = viewModel::toggleFavorite,
+                        onSeek = viewModel::seek,
+                        onShuffle = viewModel::toggleShuffle,
+                        onPrevious = viewModel::skipPrevious,
+                        onTogglePlay = viewModel::togglePlay,
+                        onNext = viewModel::skipNext,
+                        onRepeat = viewModel::cycleRepeat,
+                        onOpenQueue = { showQueue = true },
+                    )
+                }
+            }
+        }
+    }
+
+    if (showQueue) {
+        ModalBottomSheet(
+            onDismissRequest = { showQueue = false },
+            sheetState = sheetState,
+            shape = RoundedCornerShape(topStart = 32.dp, topEnd = 32.dp),
+            containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+        ) {
+            QueueSheetContent(
+                queue = queue,
+                onPlayItem = { index ->
+                    viewModel.playQueueItem(index)
+                    scope.launch {
+                        sheetState.hide()
+                        showQueue = false
+                    }
+                },
+                onRemove = viewModel::removeFromQueue,
+                onClear = viewModel::clearQueue,
+            )
+        }
+    }
+}
+
+@Composable
+private fun NowPlayingTopBar(
+    onBack: () -> Unit,
+    queueCount: Int,
+    onQueue: () -> Unit,
+    onAddToPlaylist: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 8.dp, vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+        }
+        Spacer(Modifier.weight(1f))
+        IconButton(onClick = onQueue) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                contentDescription = if (queueCount > 0) {
+                    "Queue, $queueCount ${if (queueCount == 1) "track" else "tracks"}"
+                } else {
+                    "Queue"
+                },
+            )
+        }
+        var menuExpanded by remember { mutableStateOf(false) }
+        Box {
+            IconButton(onClick = { menuExpanded = true }) {
+                Icon(Icons.Default.MoreVert, contentDescription = "More options")
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Add to playlist") },
+                    leadingIcon = { Icon(Icons.Default.PlaylistAdd, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onAddToPlaylist()
+                    },
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CompactNowPlaying(
+    artworkSize: Dp,
+    snapshot: PlayerSnapshot,
+    progress: Float,
+    queuePosition: String?,
+    upNext: QueueItem?,
+    isFavorite: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    onToggleFavorite: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onShuffle: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onRepeat: () -> Unit,
+    onOpenQueue: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 20.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Artwork(
+            artworkUri = snapshot.artworkUri,
+            size = artworkSize,
+            isPlaying = snapshot.playWhenReady,
+        )
+        Spacer(Modifier.height(24.dp))
+        TrackHeading(
+            snapshot = snapshot,
+            queuePosition = queuePosition,
+            isFavorite = isFavorite,
+            onToggleFavorite = onToggleFavorite,
+        )
+        Spacer(Modifier.height(20.dp))
+        PlaybackScrubber(
+            mediaId = snapshot.mediaId,
+            progress = progress,
+            durationMs = snapshot.durationMs,
+            enabled = snapshot.durationMs > 0 && snapshot.errorMessage == null,
+            onSeek = onSeek,
+        )
+        Spacer(Modifier.height(12.dp))
+        TransportControls(
+            isPlaying = snapshot.playWhenReady,
+            isBuffering = snapshot.isBuffering,
+            canPlay = snapshot.errorMessage == null,
+            shuffleEnabled = shuffleEnabled,
+            repeatMode = repeatMode,
+            onShuffle = onShuffle,
+            onPrevious = onPrevious,
+            onTogglePlay = onTogglePlay,
+            onNext = onNext,
+            onRepeat = onRepeat,
+        )
+        if (upNext != null) {
+            Spacer(Modifier.height(18.dp))
+            UpNextCard(
+                item = upNext,
+                onOpenQueue = onOpenQueue,
+                onSkip = onNext,
+            )
+        }
+        Spacer(Modifier.height(20.dp))
+    }
+}
+
+@Composable
+private fun WideNowPlaying(
+    artworkSize: Dp,
+    snapshot: PlayerSnapshot,
+    progress: Float,
+    queuePosition: String?,
+    upNext: QueueItem?,
+    isFavorite: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    onToggleFavorite: () -> Unit,
+    onSeek: (Float) -> Unit,
+    onShuffle: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onRepeat: () -> Unit,
+    onOpenQueue: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 32.dp, vertical = 16.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Artwork(
+            artworkUri = snapshot.artworkUri,
+            size = artworkSize,
+            isPlaying = snapshot.playWhenReady,
+        )
+        Spacer(Modifier.width(36.dp))
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                modifier = Modifier.verticalScroll(rememberScrollState()),
+            ) {
+                TrackHeading(
+                    snapshot = snapshot,
+                    queuePosition = queuePosition,
+                    isFavorite = isFavorite,
+                    onToggleFavorite = onToggleFavorite,
+                )
+                Spacer(Modifier.height(24.dp))
+                PlaybackScrubber(
+                    mediaId = snapshot.mediaId,
+                    progress = progress,
+                    durationMs = snapshot.durationMs,
+                    enabled = snapshot.durationMs > 0 && snapshot.errorMessage == null,
+                    onSeek = onSeek,
+                )
+                Spacer(Modifier.height(16.dp))
+                TransportControls(
+                    isPlaying = snapshot.playWhenReady,
+                    isBuffering = snapshot.isBuffering,
+                    canPlay = snapshot.errorMessage == null,
+                    shuffleEnabled = shuffleEnabled,
+                    repeatMode = repeatMode,
+                    onShuffle = onShuffle,
+                    onPrevious = onPrevious,
+                    onTogglePlay = onTogglePlay,
+                    onNext = onNext,
+                    onRepeat = onRepeat,
+                )
+                if (upNext != null) {
+                    Spacer(Modifier.height(20.dp))
+                    UpNextCard(
+                        item = upNext,
+                        onOpenQueue = onOpenQueue,
+                        onSkip = onNext,
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Artwork(
+    artworkUri: String?,
+    size: Dp,
+    isPlaying: Boolean,
+) {
+    val context = LocalContext.current
+    val artworkScale by animateFloatAsState(
+        targetValue = if (isPlaying) 1f else 0.96f,
+        animationSpec = BuffoMotion.spatial(),
+        label = "artworkScale",
+    )
+    val request = remember(artworkUri) {
+        artworkUri?.let {
+            ImageRequest.Builder(context)
+                .data(it)
+                .crossfade(350)
+                .build()
+        }
+    }
+
+    Box(
+        modifier = Modifier
+            .size(size)
+            .scale(artworkScale),
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clip(HeroShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.MusicNote,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.size(56.dp),
+            )
+        }
+        if (request != null) {
+            AsyncImage(
+                model = request,
+                contentDescription = "Album artwork",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .clip(HeroShape),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TrackHeading(
+    snapshot: PlayerSnapshot,
+    queuePosition: String?,
+    isFavorite: Boolean,
+    onToggleFavorite: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(
+                text = "NOW PLAYING",
+                style = BuffoType.Eyebrow,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            if (queuePosition != null) {
+                Text(
+                    text = "  ·  $queuePosition",
+                    style = BuffoType.Eyebrow,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Spacer(Modifier.weight(1f))
+            FavoriteToggle(
+                checked = isFavorite,
+                enabled = snapshot.mediaId != null,
+                onToggle = onToggleFavorite,
+            )
+        }
+        Spacer(Modifier.height(10.dp))
+        AnimatedContent(
+            targetState = TrackText(
+                title = snapshot.title ?: "Nothing playing",
+                artist = snapshot.artist ?: "Pick a song from your library",
+            ),
+            transitionSpec = {
+                fadeIn(animationSpec = BuffoMotion.effects()) togetherWith
+                    fadeOut(animationSpec = BuffoMotion.effects())
+            },
+            contentAlignment = Alignment.TopStart,
+            label = "trackText",
+        ) { text ->
+            Column {
+                Text(
+                    text = text.title,
+                    style = BuffoType.Hero,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = text.artist,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+        PlaybackStatus(snapshot = snapshot)
+    }
+}
+
+@Composable
+private fun FavoriteToggle(
+    checked: Boolean,
+    enabled: Boolean,
+    onToggle: () -> Unit,
+) {
+    val scale by animateFloatAsState(
+        targetValue = if (checked) 1.1f else 1f,
+        animationSpec = BuffoMotion.fastSpatial(),
+        label = "favoriteScale",
+    )
+    FilledIconToggleButton(
+        checked = checked,
+        onCheckedChange = { onToggle() },
+        modifier = Modifier.size(48.dp),
+        enabled = enabled,
+        colors = IconButtonDefaults.filledIconToggleButtonColors(
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            contentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            disabledContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            checkedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            checkedContentColor = MaterialTheme.colorScheme.primary,
+        ),
+    ) {
+        Icon(
+            imageVector = if (checked) Icons.Filled.Favorite else Icons.Filled.FavoriteBorder,
+            contentDescription = if (checked) "Remove from favorites" else "Add to favorites",
+            modifier = Modifier.scale(scale),
+        )
+    }
+}
+
+@Composable
+private fun PlaybackStatus(snapshot: PlayerSnapshot) {
+    val error = snapshot.errorMessage
+    val message = error ?: if (snapshot.isBuffering) "Preparing stream…" else null
+    AnimatedVisibility(
+        visible = message != null,
+        enter = fadeIn(animationSpec = BuffoMotion.effects()) +
+            expandVertically(animationSpec = BuffoMotion.spatial()),
+        exit = fadeOut(animationSpec = BuffoMotion.effects()) +
+            shrinkVertically(animationSpec = BuffoMotion.spatial()),
+    ) {
+        Row(
+            modifier = Modifier.padding(top = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (error == null) {
+                CircularProgressIndicator(
+                    modifier = Modifier.size(14.dp),
+                    strokeWidth = 2.dp,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(Modifier.width(8.dp))
+            }
+            Text(
+                text = message.orEmpty(),
+                style = MaterialTheme.typography.bodySmall,
+                color = if (error != null) {
+                    MaterialTheme.colorScheme.error
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+private fun PlaybackScrubber(
+    mediaId: String?,
+    progress: Float,
+    durationMs: Long,
+    enabled: Boolean,
+    onSeek: (Float) -> Unit,
+) {
+    var scrubProgress by remember { mutableStateOf<Float?>(null) }
+    var isDragging by remember { mutableStateOf(false) }
+    // Reset the local drag position on track changes, and clear it only after the
+    // player's position catches up so releasing the thumb never snaps back.
+    LaunchedEffect(mediaId) { scrubProgress = null }
+    LaunchedEffect(progress) {
+        val target = scrubProgress
+        if (!isDragging && target != null && abs(progress - target) < 0.01f) {
+            scrubProgress = null
+        }
+    }
+    val shown = (scrubProgress ?: progress).coerceIn(0f, 1f)
+
+    Column(modifier = Modifier.fillMaxWidth()) {
+        ScrubberTrack(
+            fraction = shown,
+            enabled = enabled,
+            onScrub = {
+                isDragging = true
+                scrubProgress = it
+            },
+            onCommit = {
+                isDragging = false
+                scrubProgress = it
+                onSeek(it)
+            },
+        )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+        ) {
+            Text(
+                text = formatDuration((shown * durationMs).toLong()),
+                style = BuffoType.Tabular,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Text(
+                text = formatDuration(durationMs),
+                style = BuffoType.Tabular,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+/**
+ * Deliberately custom instead of the Material slider: a single rounded track and a
+ * round thumb that stays inside the bounds. The whole 48dp row is the drag target and
+ * exposes progress semantics for accessibility.
+ */
+@Composable
+private fun ScrubberTrack(
+    fraction: Float,
+    enabled: Boolean,
+    onScrub: (Float) -> Unit,
+    onCommit: (Float) -> Unit,
+) {
+    val thumbPx = with(LocalDensity.current) { 20.dp.toPx() }
+    val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
+    val progressColor = MaterialTheme.colorScheme.primary
+
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .height(48.dp)
+            .alpha(if (enabled) 1f else 0.38f)
+            .semantics {
+                progressBarRangeInfo = ProgressBarRangeInfo(fraction, 0f..1f)
+                setProgress { target ->
+                    if (enabled) {
+                        onCommit(target.coerceIn(0f, 1f))
+                        true
+                    } else {
+                        false
+                    }
+                }
+            }
+            .pointerInput(enabled, thumbPx) {
+                if (!enabled) return@pointerInput
+                awaitEachGesture {
+                    val down = awaitFirstDown(requireUnconsumed = false)
+                    val usableWidth = (size.width - thumbPx).coerceAtLeast(1f)
+                    fun fractionAt(x: Float): Float =
+                        ((x - thumbPx / 2f) / usableWidth).coerceIn(0f, 1f)
+
+                    var last = fractionAt(down.position.x)
+                    onScrub(last)
+                    down.consume()
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                        last = fractionAt(change.position.x)
+                        onScrub(last)
+                        change.consume()
+                        if (!change.pressed) break
+                    }
+                    onCommit(last)
+                }
+            },
+    ) {
+        Canvas(modifier = Modifier.fillMaxSize()) {
+            val thumbRadius = thumbPx / 2f
+            val start = thumbRadius
+            val end = size.width - thumbRadius
+            val trackHeight = 6.dp.toPx()
+            val trackRadius = CornerRadius(trackHeight / 2f)
+            val y = size.height / 2f
+
+            drawRoundRect(
+                color = trackColor,
+                topLeft = Offset(start, y - trackHeight / 2f),
+                size = Size((end - start).coerceAtLeast(0f), trackHeight),
+                cornerRadius = trackRadius,
+            )
+            val filled = start + (end - start) * fraction
+            if (filled > start) {
+                drawRoundRect(
+                    color = progressColor,
+                    topLeft = Offset(start, y - trackHeight / 2f),
+                    size = Size(filled - start, trackHeight),
+                    cornerRadius = trackRadius,
+                )
+            }
+            drawCircle(
+                color = progressColor,
+                radius = thumbRadius,
+                center = Offset(filled, y),
+            )
+        }
+    }
+}
+
+@Composable
+private fun TransportControls(
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    canPlay: Boolean,
+    shuffleEnabled: Boolean,
+    repeatMode: Int,
+    onShuffle: () -> Unit,
+    onPrevious: () -> Unit,
+    onTogglePlay: () -> Unit,
+    onNext: () -> Unit,
+    onRepeat: () -> Unit,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        ModeButton(
+            active = shuffleEnabled,
+            icon = Icons.Default.Shuffle,
+            description = if (shuffleEnabled) "Turn shuffle off" else "Turn shuffle on",
+            onClick = onShuffle,
+        )
+        IconButton(
+            onClick = onPrevious,
+            modifier = Modifier.size(56.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.SkipPrevious,
+                contentDescription = "Previous track",
+                modifier = Modifier.size(34.dp),
+            )
+        }
+        PlayButton(
+            isPlaying = isPlaying,
+            isBuffering = isBuffering,
+            enabled = canPlay,
+            onClick = onTogglePlay,
+        )
+        IconButton(
+            onClick = onNext,
+            modifier = Modifier.size(56.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.SkipNext,
+                contentDescription = "Next track",
+                modifier = Modifier.size(34.dp),
+            )
+        }
+        ModeButton(
+            active = repeatMode != Player.REPEAT_MODE_OFF,
+            icon = if (repeatMode == Player.REPEAT_MODE_ONE) {
+                Icons.Default.RepeatOne
+            } else {
+                Icons.Default.Repeat
+            },
+            description = when (repeatMode) {
+                Player.REPEAT_MODE_ONE -> "Repeat one"
+                Player.REPEAT_MODE_ALL -> "Repeat all"
+                else -> "Repeat off"
+            },
+            onClick = onRepeat,
+        )
+    }
+}
+
+@Composable
+private fun ModeButton(
+    active: Boolean,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    description: String,
+    onClick: () -> Unit,
+) {
+    val containerColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.primaryContainer
+        } else {
+            androidx.compose.ui.graphics.Color.Transparent
+        },
+        animationSpec = BuffoMotion.effects(),
+        label = "modeContainer",
+    )
+    val contentColor by animateColorAsState(
+        targetValue = if (active) {
+            MaterialTheme.colorScheme.onPrimaryContainer
+        } else {
+            MaterialTheme.colorScheme.onSurfaceVariant
+        },
+        animationSpec = BuffoMotion.effects(),
+        label = "modeContent",
+    )
+    IconButton(
+        onClick = onClick,
+        modifier = Modifier
+            .size(48.dp)
+            .clip(CircleShape)
+            .background(containerColor),
+    ) {
+        Icon(
+            imageVector = icon,
+            contentDescription = description,
+            tint = contentColor,
+            modifier = Modifier.size(22.dp),
+        )
+    }
+}
+
+@Composable
+private fun PlayButton(
+    isPlaying: Boolean,
+    isBuffering: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+) {
+    FloatingActionButton(
+        onClick = { if (enabled && !isBuffering) onClick() },
+        modifier = Modifier.size(76.dp),
+        shape = RoundedCornerShape(26.dp),
+        containerColor = MaterialTheme.colorScheme.primary,
+        contentColor = MaterialTheme.colorScheme.onPrimary,
+    ) {
+        if (isBuffering) {
+            CircularProgressIndicator(
+                modifier = Modifier.size(30.dp),
+                strokeWidth = 3.dp,
+                color = MaterialTheme.colorScheme.onPrimary,
+            )
+        } else {
+            AnimatedContent(
+                targetState = isPlaying,
+                transitionSpec = {
+                    (scaleIn(
+                        initialScale = 0.7f,
+                        animationSpec = BuffoMotion.fastSpatial(),
+                    ) + fadeIn(animationSpec = BuffoMotion.effects()))
+                        .togetherWith(
+                            scaleOut(
+                                targetScale = 0.7f,
+                                animationSpec = BuffoMotion.fastSpatial(),
+                            ) + fadeOut(animationSpec = BuffoMotion.effects()),
+                        )
+                },
+                label = "playPause",
+            ) { playing ->
+                Icon(
+                    imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
+                    contentDescription = if (playing) "Pause" else "Play",
+                    modifier = Modifier.size(36.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun UpNextCard(
+    item: QueueItem,
+    onOpenQueue: () -> Unit,
+    onSkip: () -> Unit,
+) {
+    Surface(
+        shape = MaterialTheme.shapes.large,
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Row(
+            modifier = Modifier
+                .clickable(onClick = onOpenQueue)
+                .padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MusicNote,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+                item.artworkUri?.let { artwork ->
+                    AsyncImage(
+                        model = artwork,
+                        contentDescription = null,
+                        contentScale = ContentScale.Crop,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clip(RoundedCornerShape(14.dp)),
+                    )
+                }
+            }
+            Spacer(Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "UP NEXT",
+                    style = BuffoType.Eyebrow,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+                Text(
+                    text = item.title,
+                    style = MaterialTheme.typography.bodyLarge,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = item.artist ?: "Unknown artist",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            IconButton(
+                onClick = onSkip,
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.SkipNext,
+                    contentDescription = "Skip to next track",
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueSheetContent(
+    queue: List<QueueItem>,
+    onPlayItem: (Int) -> Unit,
+    onRemove: (Int) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 20.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Column {
+                Text("Queue", style = MaterialTheme.typography.titleLarge)
+                Text(
+                    text = "${queue.size} ${if (queue.size == 1) "track" else "tracks"}",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            if (queue.size > 1) {
+                TextButton(onClick = onClear) { Text("Clear") }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+
+        if (queue.isEmpty()) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 40.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(56.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.QueueMusic,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                Spacer(Modifier.height(12.dp))
+                Text("Nothing queued yet", style = MaterialTheme.typography.titleMedium)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Songs you play are added here automatically.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        } else {
+            LazyColumn(
+                modifier = Modifier.heightIn(max = 460.dp),
+                contentPadding = PaddingValues(bottom = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                itemsIndexed(
+                    items = queue,
+                    key = { index, item -> "${item.index}-${item.mediaId}-$index" },
+                ) { index, item ->
+                    QueueRow(
+                        item = item,
+                        isFirst = index == 0,
+                        isLast = index == queue.lastIndex,
+                        onPlay = { onPlayItem(item.index) },
+                        onRemove = { onRemove(item.index) },
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun QueueRow(
+    item: QueueItem,
+    isFirst: Boolean,
+    isLast: Boolean,
+    onPlay: () -> Unit,
+    onRemove: () -> Unit,
+) {
+    val playing = item.isCurrent
+    val background = if (playing) {
+        MaterialTheme.colorScheme.primaryContainer
+    } else {
+        MaterialTheme.colorScheme.surfaceContainer
+    }
+    val titleColor = if (playing) {
+        MaterialTheme.colorScheme.onPrimaryContainer
+    } else {
+        MaterialTheme.colorScheme.onSurface
+    }
+    val supportingColor = if (playing) {
+        MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.8f)
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+    val shape = RoundedCornerShape(
+        topStart = if (isFirst) 24.dp else 10.dp,
+        topEnd = if (isFirst) 24.dp else 10.dp,
+        bottomStart = if (isLast) 24.dp else 10.dp,
+        bottomEnd = if (isLast) 24.dp else 10.dp,
+    )
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(shape)
+            .background(background)
+            .clickable(onClick = onPlay)
+            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(MaterialTheme.colorScheme.surfaceContainerHighest),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.MusicNote,
+                contentDescription = null,
+                tint = supportingColor,
+                modifier = Modifier.size(20.dp),
+            )
+            item.artworkUri?.let { artwork ->
+                AsyncImage(
+                    model = artwork,
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(RoundedCornerShape(14.dp)),
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = item.title,
+                style = MaterialTheme.typography.bodyLarge,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = titleColor,
+            )
+            Text(
+                text = item.artist ?: "Unknown artist",
+                style = MaterialTheme.typography.bodySmall,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = supportingColor,
+            )
+        }
+        if (playing) {
+            Icon(
+                imageVector = Icons.Default.GraphicEq,
+                contentDescription = "Playing",
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(Modifier.width(4.dp))
+        }
+        IconButton(
+            onClick = onRemove,
+            modifier = Modifier.size(48.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.Close,
+                contentDescription = "Remove from queue",
+                tint = supportingColor,
+            )
+        }
+    }
+}
