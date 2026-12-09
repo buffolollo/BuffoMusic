@@ -24,6 +24,7 @@ import androidx.media3.session.MediaLibraryService.MediaLibrarySession
 import androidx.media3.session.MediaNotification
 import androidx.media3.session.MediaSession
 import com.buffomusic.core.domain.MusicRepository
+import com.buffomusic.core.domain.MusicSourceRegistry
 import com.buffomusic.core.domain.SavedQueue
 import com.buffomusic.core.domain.SavedSong
 import com.buffomusic.core.domain.SessionStore
@@ -56,6 +57,7 @@ class PlaybackService : MediaLibraryService() {
     @Inject lateinit var playerProvider: PlayerProvider
     @Inject lateinit var sessionCallback: LibrarySessionCallback
     @Inject lateinit var repository: MusicRepository
+    @Inject lateinit var registry: MusicSourceRegistry
     @Inject lateinit var sessionStore: SessionStore
     @Inject lateinit var mapper: MediaItemMapper
 
@@ -121,20 +123,31 @@ class PlaybackService : MediaLibraryService() {
         // the free skip-next slot until a next track exists.
         session?.setSessionExtras(slotReservationExtras())
 
+        // Warm stored source sessions (DataStore only) so the first Android Auto
+        // browse/play does not pay the lazy restore cost on a cold process.
+        serviceScope.launch {
+            registry.all().forEach { provider ->
+                runCatching { provider.restoreSession() }
+            }
+        }
+
         // Keep the heart icon in sync when a track is favorited from the phone, the
         // car, or another controller. Room emits immediately and on every change.
+        // A transient DB failure must not take the media service down with it.
         serviceScope.launch {
-            repository.observeFavorites().collect { songs ->
-                val updated = songs.mapTo(mutableSetOf()) { it.id.raw }
-                val changed = updated != favoriteIds
-                favoriteIds = updated
-                updateCustomLayout()
-                if (changed) {
-                    session?.notifyChildrenChanged(
-                        MediaId.section(MediaId.LOCAL, "favorites").raw,
-                        Integer.MAX_VALUE,
-                        null,
-                    )
+            runCatching {
+                repository.observeFavorites().collect { songs ->
+                    val updated = songs.mapTo(mutableSetOf()) { it.id.raw }
+                    val changed = updated != favoriteIds
+                    favoriteIds = updated
+                    updateCustomLayout()
+                    if (changed) {
+                        session?.notifyChildrenChanged(
+                            MediaId.section(MediaId.LOCAL, "favorites").raw,
+                            Integer.MAX_VALUE,
+                            null,
+                        )
+                    }
                 }
             }
         }
@@ -215,25 +228,29 @@ class PlaybackService : MediaLibraryService() {
      */
     private fun restoreQueue() {
         serviceScope.launch {
-            val saved = sessionStore.load() ?: return@launch
-            val player = playerProvider.player
-            if (player.mediaItemCount > 0) return@launch
+            // A corrupted/undecodable session or a transient DataStore failure must
+            // never take the media service down; an empty session is safest.
+            runCatching {
+                val saved = sessionStore.load() ?: return@runCatching
+                val player = playerProvider.player
+                if (player.mediaItemCount > 0) return@runCatching
 
-            val items = saved.songs.map { mapper.toPlayable(it.toSong()) }
-            if (items.isEmpty()) return@launch
+                val items = saved.songs.map { mapper.toPlayable(it.toSong()) }
+                if (items.isEmpty()) return@runCatching
 
-            restoringQueue = true
-            try {
-                player.setMediaItems(
-                    items,
-                    saved.startIndex.coerceIn(0, items.lastIndex),
-                    saved.positionMs.coerceAtLeast(0L),
-                )
-            } finally {
-                restoringQueue = false
+                restoringQueue = true
+                try {
+                    player.setMediaItems(
+                        items,
+                        saved.startIndex.coerceIn(0, items.lastIndex),
+                        saved.positionMs.coerceAtLeast(0L),
+                    )
+                } finally {
+                    restoringQueue = false
+                }
+                player.shuffleModeEnabled = saved.shuffle
+                player.repeatMode = saved.repeatMode
             }
-            player.shuffleModeEnabled = saved.shuffle
-            player.repeatMode = saved.repeatMode
         }
     }
 

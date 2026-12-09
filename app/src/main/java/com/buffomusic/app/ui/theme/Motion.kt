@@ -13,4 +13,7 @@ object BuffoMotion {
     fun <T> spatial(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.62f, stiffness = 300f)
     fun <T> slowSpatial(): FiniteAnimationSpec<T> = spring(dampingRatio = 0.7f, stiffness = 200f)
     fun <T> effects(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 320f)
+
+    /** Fast, overshoot-free fade for page transitions (settles in ~120 ms). */
+    fun <T> navigation(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 900f)
 }

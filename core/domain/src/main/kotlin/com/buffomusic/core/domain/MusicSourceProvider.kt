@@ -45,6 +45,14 @@ interface MusicSourceProvider {
      */
     val requiresSignIn: Boolean get() = false
 
+    /**
+     * Sources with a higher value contribute their results earlier when the app merges
+     * searches from several providers. Within one source, the provider's own relevance
+     * order is always preserved. YouTube is the primary source, so it ranks above the
+     * optional local Jellyfin library.
+     */
+    val searchPriority: Int get() = 0
+
     suspend fun children(parentId: MediaId): Result<List<MediaContent>>
     suspend fun search(query: String): Result<List<MediaContent>>
     suspend fun song(id: MediaId): Result<MediaContent.Song>
