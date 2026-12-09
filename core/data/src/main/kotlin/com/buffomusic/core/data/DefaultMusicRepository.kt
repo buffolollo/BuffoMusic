@@ -157,26 +157,32 @@ class DefaultMusicRepository @Inject constructor(
     private suspend fun computeSearch(query: String): List<MediaContent> = coroutineScope {
         // Jellyfin is optional. While it is signed out, querying it would produce a
         // "Jellyfin is not signed in" failure that masks the primary YouTube source.
-        val providers = registry.all().filter { provider ->
-            !provider.requiresSignIn || provider.authState.value is AuthState.SignedIn
-        }
+        // Sort by search priority so the primary source's relevance order leads the
+        // merged list; within a provider the API's order is untouched.
+        val providers = registry.all()
+            .filter { provider ->
+                !provider.requiresSignIn || provider.authState.value is AuthState.SignedIn
+            }
+            .sortedByDescending { it.searchPriority }
         val outcomes = providers
             .map { provider -> async { provider.search(query) } }
             .awaitAll()
         val results = outcomes
             .flatMap { it.getOrDefault(emptyList()) }
-            .sortedWith(
-                compareBy<MediaContent> {
-                    when (it) {
-                        is MediaContent.Song -> 0
-                        is MediaContent.Album -> 1
-                        is MediaContent.Artist -> 2
-                        is MediaContent.Playlist -> 3
-                        is MediaContent.Genre -> 4
-                        is MediaContent.Section -> 5
-                    }
-                }.thenBy { it.title }
-            )
+            // Stable type grouping only: songs first, then containers. Crucially, do
+            // NOT sort by title here: that destroyed each provider's relevance order
+            // and buried the API's top hit ("R U Mine?" by Arctic Monkeys) under every
+            // other Arctic Monkeys track and every cover with a similar title.
+            .sortedBy { content ->
+                when (content) {
+                    is MediaContent.Song -> 0
+                    is MediaContent.Album -> 1
+                    is MediaContent.Artist -> 2
+                    is MediaContent.Playlist -> 3
+                    is MediaContent.Genre -> 4
+                    is MediaContent.Section -> 5
+                }
+            }
         // Surface a real failure (server unreachable, not configured) instead of
         // reporting "no results" when a queried source could not search. Prefer a
         // failure from the primary/no-sign-in source (YouTube) over optional ones.

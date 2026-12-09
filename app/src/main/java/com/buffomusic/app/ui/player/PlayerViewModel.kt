@@ -188,6 +188,15 @@ class PlayerViewModel @Inject constructor(
         rebuildQueue()
     }
 
+    /** Moves a queue entry to a new position; used by the queue's reorder menu. */
+    fun moveQueueItem(from: Int, to: Int) {
+        val player = controller.value ?: return
+        val count = player.mediaItemCount
+        if (from !in 0 until count || to !in 0 until count || from == to) return
+        player.moveMediaItem(from, to)
+        rebuildQueue()
+    }
+
     /** Jumps to a queue entry and starts playing it. */
     fun playQueueItem(index: Int) {
         val player = controller.value ?: return

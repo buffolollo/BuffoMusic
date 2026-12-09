@@ -16,6 +16,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -37,6 +38,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -45,6 +47,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.QueueMusic
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.DragHandle
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.FavoriteBorder
 import androidx.compose.material.icons.filled.GraphicEq
@@ -90,6 +93,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -101,6 +105,7 @@ import androidx.compose.ui.semantics.setProgress
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.media3.common.Player
@@ -108,13 +113,14 @@ import androidx.media3.common.util.UnstableApi
 import coil.compose.AsyncImage
 import coil.request.ImageRequest
 import com.buffomusic.app.ui.components.formatDuration
-import com.buffomusic.app.ui.playlists.PlaylistsViewModel
 import com.buffomusic.app.ui.theme.BuffoMotion
 import com.buffomusic.app.ui.theme.BuffoType
 import com.buffomusic.app.ui.theme.HeroShape
 import com.buffomusic.core.media.PlayerSnapshot
+import com.buffomusic.core.model.MediaContent
 import kotlinx.coroutines.launch
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
 private data class TrackText(val title: String, val artist: String)
 
@@ -130,9 +136,9 @@ private data class TrackText(val title: String, val artist: String)
 @Composable
 fun PlayerScreen(
     onBack: () -> Unit,
+    onAddToPlaylist: (MediaContent.Song) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: PlayerViewModel = hiltViewModel(),
-    playlistsViewModel: PlaylistsViewModel = hiltViewModel(),
 ) {
     val snapshot by viewModel.snapshot.collectAsStateWithLifecycle()
     val progress by viewModel.progress.collectAsStateWithLifecycle()
@@ -165,9 +171,7 @@ fun PlayerScreen(
         val mediaController = controller
         if (mediaController != null) {
             scope.launch {
-                viewModel.currentSong(mediaController)?.let { song ->
-                    playlistsViewModel.addSong(song.id, song)
-                }
+                viewModel.currentSong(mediaController)?.let(onAddToPlaylist)
             }
         }
         Unit
@@ -264,6 +268,7 @@ fun PlayerScreen(
                     }
                 },
                 onRemove = viewModel::removeFromQueue,
+                onMoveItem = viewModel::moveQueueItem,
                 onClear = viewModel::clearQueue,
             )
         }
@@ -1036,8 +1041,16 @@ private fun QueueSheetContent(
     queue: List<QueueItem>,
     onPlayItem: (Int) -> Unit,
     onRemove: (Int) -> Unit,
+    onMoveItem: (Int, Int) -> Unit,
     onClear: () -> Unit,
 ) {
+    val listState = rememberLazyListState()
+    val density = LocalDensity.current
+    val spacingPx = with(density) { 4.dp.toPx() }
+    var draggingIndex by remember { mutableStateOf<Int?>(null) }
+    var dragOffset by remember { mutableStateOf(0f) }
+    var dragStep by remember { mutableStateOf(0f) }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
@@ -1095,20 +1108,107 @@ private fun QueueSheetContent(
             }
         } else {
             LazyColumn(
+                state = listState,
+                userScrollEnabled = draggingIndex == null,
                 modifier = Modifier.heightIn(max = 460.dp),
                 contentPadding = PaddingValues(bottom = 24.dp),
                 verticalArrangement = Arrangement.spacedBy(4.dp),
             ) {
                 itemsIndexed(
                     items = queue,
-                    key = { index, item -> "${item.index}-${item.mediaId}-$index" },
+                    key = { _, item -> "${item.mediaId}#${item.index}" },
                 ) { index, item ->
+                    val isDragging = draggingIndex == index
+                    // While dragging, open a live gap for the drop position. The
+                    // neighbours spring up/down; the queue itself is only updated on
+                    // release, so the drag gesture and list keys stay stable.
+                    val activeTarget = if (draggingIndex != null && dragStep > 0f) {
+                        val from = draggingIndex!!
+                        (from + (dragOffset / dragStep).roundToInt())
+                            .coerceIn(0, queue.lastIndex)
+                    } else {
+                        null
+                    }
+                    val shiftTarget = if (activeTarget != null && !isDragging) {
+                        val from = draggingIndex!!
+                        when {
+                            from < activeTarget && index in (from + 1)..activeTarget ->
+                                -dragStep
+                            from > activeTarget && index in activeTarget until from ->
+                                dragStep
+                            else -> 0f
+                        }
+                    } else {
+                        0f
+                    }
+                    val animatedShift by animateFloatAsState(
+                        targetValue = shiftTarget,
+                        animationSpec = BuffoMotion.fastSpatial(),
+                        label = "queueShift",
+                    )
+                    val dragHandleModifier = Modifier.pointerInput(index, queue.size) {
+                        detectDragGesturesAfterLongPress(
+                            onDragStart = {
+                                draggingIndex = index
+                                dragOffset = 0f
+                                dragStep = listState.layoutInfo.visibleItemsInfo
+                                    .firstOrNull { it.index == index }
+                                    ?.size?.toFloat()
+                                    ?.plus(spacingPx)
+                                    ?: with(density) { 68.dp.toPx() }
+                            },
+                            onDrag = { change, amount ->
+                                change.consume()
+                                dragOffset += amount.y
+                            },
+                            onDragEnd = {
+                                val from = draggingIndex ?: index
+                                val step = dragStep.takeIf { it > 0f }
+                                    ?: with(density) { 68.dp.toPx() }
+                                val target = (from + (dragOffset / step).roundToInt())
+                                    .coerceIn(0, queue.lastIndex)
+                                if (target != from) onMoveItem(from, target)
+                                draggingIndex = null
+                                dragOffset = 0f
+                            },
+                            onDragCancel = {
+                                draggingIndex = null
+                                dragOffset = 0f
+                            },
+                        )
+                    }
                     QueueRow(
                         item = item,
                         isFirst = index == 0,
                         isLast = index == queue.lastIndex,
                         onPlay = { onPlayItem(item.index) },
                         onRemove = { onRemove(item.index) },
+                        onMoveUp = if (index > 0) {
+                            { onMoveItem(index, index - 1) }
+                        } else {
+                            null
+                        },
+                        onMoveDown = if (index < queue.lastIndex) {
+                            { onMoveItem(index, index + 1) }
+                        } else {
+                            null
+                        },
+                        onMoveTop = if (index > 0) {
+                            { onMoveItem(index, 0) }
+                        } else {
+                            null
+                        },
+                        onMoveBottom = if (index < queue.lastIndex) {
+                            { onMoveItem(index, queue.lastIndex) }
+                        } else {
+                            null
+                        },
+                        modifier = Modifier
+                            .zIndex(if (isDragging) 1f else 0f)
+                            .graphicsLayer {
+                                translationY = if (isDragging) dragOffset else animatedShift
+                            },
+                        dragHandleModifier = dragHandleModifier,
                     )
                 }
             }
@@ -1123,7 +1223,14 @@ private fun QueueRow(
     isLast: Boolean,
     onPlay: () -> Unit,
     onRemove: () -> Unit,
+    onMoveUp: (() -> Unit)?,
+    onMoveDown: (() -> Unit)?,
+    onMoveTop: (() -> Unit)?,
+    onMoveBottom: (() -> Unit)?,
+    modifier: Modifier = Modifier,
+    dragHandleModifier: Modifier = Modifier,
 ) {
+    var menuExpanded by remember { mutableStateOf(false) }
     val playing = item.isCurrent
     val background = if (playing) {
         MaterialTheme.colorScheme.primaryContainer
@@ -1148,14 +1255,27 @@ private fun QueueRow(
     )
 
     Row(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .clip(shape)
             .background(background)
             .clickable(onClick = onPlay)
-            .padding(start = 10.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
+            .padding(start = 6.dp, end = 6.dp, top = 8.dp, bottom = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
+        Box(
+            modifier = Modifier
+                .size(48.dp)
+                .then(dragHandleModifier),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(
+                imageVector = Icons.Default.DragHandle,
+                contentDescription = "Hold and drag to reorder",
+                tint = supportingColor,
+                modifier = Modifier.size(20.dp),
+            )
+        }
         Box(
             modifier = Modifier
                 .size(48.dp)
@@ -1206,15 +1326,62 @@ private fun QueueRow(
             )
             Spacer(Modifier.width(4.dp))
         }
-        IconButton(
-            onClick = onRemove,
-            modifier = Modifier.size(48.dp),
-        ) {
-            Icon(
-                imageVector = Icons.Default.Close,
-                contentDescription = "Remove from queue",
-                tint = supportingColor,
-            )
+        Box {
+            IconButton(
+                onClick = { menuExpanded = true },
+                modifier = Modifier.size(48.dp),
+            ) {
+                Icon(
+                    imageVector = Icons.Default.MoreVert,
+                    contentDescription = "Queue options",
+                    tint = supportingColor,
+                )
+            }
+            DropdownMenu(
+                expanded = menuExpanded,
+                onDismissRequest = { menuExpanded = false },
+            ) {
+                DropdownMenuItem(
+                    text = { Text("Move up") },
+                    enabled = onMoveUp != null,
+                    onClick = {
+                        menuExpanded = false
+                        onMoveUp?.invoke()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Move down") },
+                    enabled = onMoveDown != null,
+                    onClick = {
+                        menuExpanded = false
+                        onMoveDown?.invoke()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Move to top") },
+                    enabled = onMoveTop != null,
+                    onClick = {
+                        menuExpanded = false
+                        onMoveTop?.invoke()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Move to bottom") },
+                    enabled = onMoveBottom != null,
+                    onClick = {
+                        menuExpanded = false
+                        onMoveBottom?.invoke()
+                    },
+                )
+                DropdownMenuItem(
+                    text = { Text("Remove from queue") },
+                    leadingIcon = { Icon(Icons.Default.Close, contentDescription = null) },
+                    onClick = {
+                        menuExpanded = false
+                        onRemove()
+                    },
+                )
+            }
         }
     }
 }

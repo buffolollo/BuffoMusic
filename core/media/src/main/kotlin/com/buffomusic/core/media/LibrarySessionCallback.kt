@@ -1,8 +1,10 @@
 package com.buffomusic.core.media
 
 import android.content.Context
+import android.net.Uri
 import android.os.Bundle
 import androidx.media3.common.MediaItem
+import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.LibraryResult
 import androidx.media3.session.MediaConstants
@@ -31,6 +33,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -56,6 +59,15 @@ class LibrarySessionCallback @Inject constructor(
 
     /** Resumption touches the player, so it runs on the app/main thread. */
     private val resumptionScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
+
+    /**
+     * What Auto just browsed, so a tap can start playback without another network
+     * round-trip. On a cold process the previous code waited for a Jellyfin/YouTube
+     * playlist lookup before returning, which could exceed Auto's selection timeout.
+     */
+    private data class CachedChildren(val items: List<MediaItem>, val at: Long)
+    private val childCache = ConcurrentHashMap<String, CachedChildren>()
+    private val songParent = ConcurrentHashMap<String, String>()
 
     /**
      * Expose the Android Auto extras commands to every controller. Media3 only renders
@@ -168,13 +180,86 @@ class LibrarySessionCallback @Inject constructor(
         // Android Auto ignores page/pageSize (official "Create a media browser"
         // guidance), so return the whole level instead of hiding everything after
         // the first page from the car.
-        val items = when (parentId) {
+        val children = when (parentId) {
             MediaId.ROOT -> homeItems()
             else -> repository.browse(MediaId(parentId)).getOrDefault(emptyList())
                 .map(mapper::toMediaItem)
         }
+        if (parentId != MediaId.ROOT) {
+            cacheChildren(parentId, children)
+        }
+        // Every playlist / album / song-list gets an explicit Shuffle action as its
+        // first row. It expands to the same children in random order when tapped.
+        val items = if (children.any { it.isPlayableSong() }) {
+            listOf(shuffleItem(parentId)) + children
+        } else {
+            children
+        }
         LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
     }
+
+    private fun MediaItem.isPlayableSong(): Boolean =
+        mediaId.isNotBlank() &&
+            MediaId(mediaId).type.equals(MediaType.SONG.name, ignoreCase = true) &&
+            localConfiguration?.uri?.toString()?.startsWith(MediaItemMapper.PLAYBACK_URI) == true
+
+    private fun shuffleItem(parentId: String): MediaItem =
+        MediaItem.Builder()
+            .setMediaId(SHUFFLE_PREFIX + parentId)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle("Shuffle")
+                    .setIsBrowsable(false)
+                    .setIsPlayable(true)
+                    .setMediaType(MediaMetadata.MEDIA_TYPE_MUSIC)
+                    .setArtworkUri(Uri.parse(mapper.shuffleArtworkUri()))
+                    .build(),
+            )
+            .build()
+
+    /** Expands a shuffle row into the parent's playable children in random order. */
+    private suspend fun shuffledQueue(parentId: String): List<MediaItem> {
+        val cached = childCache[parentId]?.items.orEmpty()
+        val children = cached.ifEmpty {
+            repository.browse(MediaId(parentId)).getOrDefault(emptyList())
+                .map(mapper::toMediaItem)
+        }
+        return children.filter { it.isPlayableSong() }.shuffled()
+    }
+
+    /**
+     * Remembers the children of queue containers the car has just browsed. The cache is
+     * intentionally small and only stores album/playlist/genre/favorites/recents lists,
+     * never broad "all songs" sections.
+     */
+    private fun cacheChildren(parentId: String, items: List<MediaItem>) {
+        val parent = MediaId(parentId)
+        val cacheable = parent.type.lowercase() in QUEUE_CONTAINER_TYPES ||
+            (parent.sourceId == MediaId.LOCAL && parent.itemId in LOCAL_QUEUE_SECTIONS)
+        if (!cacheable) return
+
+        childCache[parentId] = CachedChildren(items, System.currentTimeMillis())
+        items.forEach { item ->
+            if (item.mediaId.isNotBlank() &&
+                MediaId(item.mediaId).type.equals(MediaType.SONG.name, ignoreCase = true)
+            ) {
+                songParent[item.mediaId] = parentId
+            }
+        }
+        if (childCache.size > CHILD_CACHE_SIZE) {
+            childCache.entries.minByOrNull { it.value.at }?.let { childCache.remove(it.key) }
+        }
+    }
+
+    private fun cachedSongs(parentId: String?): List<MediaItem> =
+        parentId?.let { childCache[it]?.items }
+            .orEmpty()
+            .filter {
+                it.mediaId.isNotBlank() &&
+                    MediaId(it.mediaId).type.equals(MediaType.SONG.name, ignoreCase = true) &&
+                    it.localConfiguration?.uri?.toString()
+                        ?.startsWith(MediaItemMapper.PLAYBACK_URI) == true
+            }
 
     override fun onGetItem(
         session: MediaLibrarySession,
@@ -183,6 +268,9 @@ class LibrarySessionCallback @Inject constructor(
     ): ListenableFuture<LibraryResult<MediaItem>> = backgroundFuture {
         val id = MediaId(mediaId)
         val item = when {
+            mediaId.startsWith(SHUFFLE_PREFIX) ->
+                shuffleItem(mediaId.removePrefix(SHUFFLE_PREFIX))
+
             mediaId == MediaId.ROOT -> mapper.root()
 
             id.type.equals(MediaType.SONG.name, ignoreCase = true) ->
@@ -256,7 +344,10 @@ class LibrarySessionCallback @Inject constructor(
     ): ListenableFuture<MediaItemsWithStartPosition> = backgroundFuture {
         val current = mediaItems.singleOrNull()
         val searchQuery = current?.requestMetadata?.searchQuery
-        val isSong = current != null && current.mediaId.isNotBlank() &&
+        val shuffleParent = current?.mediaId
+            ?.takeIf { it.startsWith(SHUFFLE_PREFIX) }
+            ?.removePrefix(SHUFFLE_PREFIX)
+        val isSong = shuffleParent == null && current != null && current.mediaId.isNotBlank() &&
             MediaId(current.mediaId).type.equals(MediaType.SONG.name, ignoreCase = true)
         if (current != null && isSong) {
             // Warm the server while the queue/callback is being assembled.
@@ -266,13 +357,18 @@ class LibrarySessionCallback @Inject constructor(
         val isExternalController = browser.packageName != context.packageName
 
         when {
+            current != null && shuffleParent != null -> {
+                // The synthetic Shuffle row expands to the container's songs in random
+                // order. Prefer the list Auto just browsed so it starts immediately.
+                MediaItemsWithStartPosition(shuffledQueue(shuffleParent), 0, 0L)
+            }
+
             current != null && isSong && !searchQuery.isNullOrBlank() -> {
-                // Search result tap: expand to full search results
+                // Search result tap: use the results the car already received. If the
+                // process was just recreated and the cache is gone, return the tapped
+                // item immediately instead of re-running the search and timing out.
                 val clicked = current
-                val displayed = searchCache.get(searchQuery).ifEmpty {
-                    repository.search(searchQuery).getOrDefault(emptyList()).map(mapper::toMediaItem)
-                }
-                val playable = displayed.filter {
+                val playable = searchCache.get(searchQuery).filter {
                     it.mediaId.isNotBlank() &&
                         MediaId(it.mediaId).type.equals(MediaType.SONG.name, ignoreCase = true)
                 }.map { cached ->
@@ -284,22 +380,26 @@ class LibrarySessionCallback @Inject constructor(
             }
 
             current != null && isSong && isExternalController -> {
-                // Car "play from media id": resolve the playlist the song was browsed
-                // from and return it in order, starting at the clicked track. This
-                // works for local and source-owned (Jellyfin) playlists alike.
+                // Car "play from media id": use the album/playlist the car just
+                // browsed. Never block the selection on a cold playlist lookup; the
+                // tapped item already carries a playable buffomusic:// URI.
                 val songId = MediaId(current.mediaId)
-                val playlistId = repository.playlistForSong(songId).getOrNull()
-                val songs = playlistId
-                    ?.let { repository.playlistSongs(it).getOrDefault(emptyList()) }
-                    .orEmpty()
-                if (songs.isNotEmpty()) {
-                    val playable = songs.map(mapper::toPlayable)
+                val playable = cachedSongs(songParent[songId.raw])
+                if (playable.isNotEmpty()) {
                     val index = playable.indexOfFirst { it.mediaId == songId.raw }
                         .takeIf { it >= 0 } ?: 0
                     MediaItemsWithStartPosition(playable, index, startPositionMs)
                 } else {
-                    // Nothing resolvable: keep the single track instead of dropping
-                    // the request; PlaybackService may top it up with recommendations.
+                    MediaItemsWithStartPosition(listOf(current), 0, startPositionMs)
+                }
+            }
+
+            current != null && isExternalController -> {
+                // Container "play" from the car: reuse the list it just browsed.
+                val cached = cachedSongs(current.mediaId)
+                if (cached.isNotEmpty()) {
+                    MediaItemsWithStartPosition(cached, 0, 0L)
+                } else {
                     MediaItemsWithStartPosition(
                         resolveMediaItems(mediaItems),
                         startIndex,
@@ -366,6 +466,9 @@ class LibrarySessionCallback @Inject constructor(
         mediaItems.flatMap { item ->
             val spokenQuery = item.requestMetadata.searchQuery
             when {
+                item.mediaId.startsWith(SHUFFLE_PREFIX) ->
+                    shuffledQueue(item.mediaId.removePrefix(SHUFFLE_PREFIX))
+
                 !spokenQuery.isNullOrBlank() -> {
                     val songs = resolveSearchSongs(spokenQuery)
                     if (songs.isEmpty()) error("Nothing found for \"$spokenQuery\"")
@@ -466,5 +569,16 @@ class LibrarySessionCallback @Inject constructor(
     companion object {
         /** Legacy key Android Auto checks to enable voice search. */
         private const val SEARCH_SUPPORTED_KEY = "android.media.browse.SEARCH_SUPPORTED"
+
+        /** Container types whose children can become an instant playback queue. */
+        private val QUEUE_CONTAINER_TYPES = setOf("album", "playlist", "genre")
+
+        /** Local list sections that are useful as a car playback queue. */
+        private val LOCAL_QUEUE_SECTIONS = setOf("favorites", "recent")
+
+        private const val CHILD_CACHE_SIZE = 8
+
+        /** Media id prefix for the synthetic "Shuffle" row at the top of a container. */
+        private const val SHUFFLE_PREFIX = "buffomusic-shuffle:"
     }
 }

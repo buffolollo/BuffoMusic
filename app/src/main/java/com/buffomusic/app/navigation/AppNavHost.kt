@@ -1,5 +1,7 @@
 package com.buffomusic.app.navigation
 
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -46,6 +48,7 @@ import com.buffomusic.app.ui.playlists.PlaylistDetailScreen
 import com.buffomusic.app.ui.playlists.PlaylistsViewModel
 import com.buffomusic.app.ui.search.SearchScreen
 import com.buffomusic.app.ui.settings.SettingsScreen
+import com.buffomusic.app.ui.theme.BuffoMotion
 import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
 
@@ -204,6 +207,14 @@ private fun AppNavContent(
         navController = navController,
         startDestination = HomeRoute,
         modifier = Modifier.padding(padding),
+        // Fast, matched crossfade. The stock Navigation-Compose transition is long
+        // enough for the outgoing page to stay on top and swallow the next tap;
+        // removing the exit entirely leaves a ghost frame instead. ~120 ms is short
+        // enough to feel instant and still removes the old page cleanly.
+        enterTransition = { fadeIn(animationSpec = BuffoMotion.navigation()) },
+        exitTransition = { fadeOut(animationSpec = BuffoMotion.navigation()) },
+        popEnterTransition = { fadeIn(animationSpec = BuffoMotion.navigation()) },
+        popExitTransition = { fadeOut(animationSpec = BuffoMotion.navigation()) },
     ) {
         composable<HomeRoute> {
             HomeScreen(
@@ -247,7 +258,10 @@ private fun AppNavContent(
         }
 
         composable<PlayerRoute> {
-            PlayerScreen(onBack = { navController.navigateUp() })
+            PlayerScreen(
+                onBack = { navController.navigateUp() },
+                onAddToPlaylist = onAddToPlaylist,
+            )
         }
     }
 }

@@ -167,6 +167,9 @@ class MediaItemMapper @Inject constructor(
         }
     }
 
+    /** Dedicated artwork for the synthetic Android Auto Shuffle row. */
+    fun shuffleArtworkUri(): String = artworkUri(R.drawable.ic_shuffle_tile).toString()
+
     private fun artworkOrFallback(artwork: String?, resId: Int): String =
         artwork?.takeIf { it.isNotBlank() } ?: artworkUri(resId).toString()
 

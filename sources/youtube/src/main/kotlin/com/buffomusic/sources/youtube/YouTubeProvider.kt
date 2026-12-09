@@ -32,6 +32,7 @@ class YouTubeProvider @Inject constructor(
     override val sourceId: String = SOURCE_ID
     override val displayName: String = "YouTube"
     override val setupHint: String = "Add your BuffoMusic server address and API key in Settings."
+    override val searchPriority: Int = 10
 
     private val _authState = MutableStateFlow<AuthState>(AuthState.SignedOut)
     override val authState: StateFlow<AuthState> = _authState.asStateFlow()
