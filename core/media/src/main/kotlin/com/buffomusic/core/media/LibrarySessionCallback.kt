@@ -228,15 +228,13 @@ class LibrarySessionCallback @Inject constructor(
     }
 
     /**
-     * Remembers the children of queue containers the car has just browsed. The cache is
-     * intentionally small and only stores album/playlist/genre/favorites/recents lists,
-     * never broad "all songs" sections.
+     * Remembers the children of queue containers the car has just browsed. Any parent
+     * whose children are songs is a meaningful playback context (favorites, recents,
+     * playlist, album, genre, a source's song list), so tapping one song can start the
+     * whole list without another lookup.
      */
     private fun cacheChildren(parentId: String, items: List<MediaItem>) {
-        val parent = MediaId(parentId)
-        val cacheable = parent.type.lowercase() in QUEUE_CONTAINER_TYPES ||
-            (parent.sourceId == MediaId.LOCAL && parent.itemId in LOCAL_QUEUE_SECTIONS)
-        if (!cacheable) return
+        if (!items.any { it.isPlayableSong() }) return
 
         childCache[parentId] = CachedChildren(items, System.currentTimeMillis())
         items.forEach { item ->
@@ -261,6 +259,28 @@ class LibrarySessionCallback @Inject constructor(
                         ?.startsWith(MediaItemMapper.PLAYBACK_URI) == true
             }
 
+    /**
+     * Rebuilds the most likely collection queue for a bare song selection when the car
+     * did not browse its parent in this process (cold start, cache eviction, voice or
+     * assistant selection). Favorites win when the song is favorited, so a hearted
+     * track never continues with unrelated recommendations.
+     */
+    private suspend fun queueForSong(songId: MediaId): List<MediaItem> {
+        val favorites = repository.observeFavorites().first().map(mapper::toPlayable)
+        if (favorites.any { it.mediaId == songId.raw }) return favorites
+
+        val recent = repository.observeRecent().first()
+        if (recent.any { it.id == songId }) return recent.map(mapper::toPlayable)
+
+        val container = repository.playlistForSong(songId).getOrNull()
+        if (container != null) {
+            val songs = repository.playlistSongs(container).getOrDefault(emptyList())
+            val items = songs.map(mapper::toPlayable)
+            if (items.any { it.mediaId == songId.raw }) return items
+        }
+        return emptyList()
+    }
+
     override fun onGetItem(
         session: MediaLibrarySession,
         browser: MediaSession.ControllerInfo,
@@ -281,8 +301,48 @@ class LibrarySessionCallback @Inject constructor(
 
             else -> mapper.contentFor(mediaId)?.let(mapper::toMediaItem)
                 ?: findSection(mediaId)
+                ?: containerItem(id)
         }
         if (item != null) LibraryResult.ofItem(item, null) else LibraryResult.ofError(SessionError.ERROR_UNKNOWN)
+    }
+
+    /**
+     * Rebuilds a browsable container after a process restart, when the in-memory mapper
+     * no longer knows it. Without this, Android Auto re-requesting a browsed playlist,
+     * album, artist or genre by media id received an error and the entry would not open.
+     */
+    private suspend fun containerItem(id: MediaId): MediaItem? {
+        val mediaType = when (id.type.lowercase()) {
+            MediaType.PLAYLIST.name.lowercase() -> MediaMetadata.MEDIA_TYPE_PLAYLIST
+            MediaType.ALBUM.name.lowercase() -> MediaMetadata.MEDIA_TYPE_ALBUM
+            MediaType.ARTIST.name.lowercase() -> MediaMetadata.MEDIA_TYPE_ARTIST
+            MediaType.GENRE.name.lowercase() -> MediaMetadata.MEDIA_TYPE_MIXED
+            else -> return null
+        }
+        // Verify the container still resolves so the car never gets a dead entry.
+        val children = repository.browse(id).getOrNull().orEmpty()
+        if (children.isEmpty()) return null
+
+        val localPlaylistTitle = if (
+            id.sourceId == MediaId.LOCAL &&
+            id.type.lowercase() == MediaType.PLAYLIST.name.lowercase()
+        ) {
+            repository.observePlaylists().first().firstOrNull { it.id == id }?.title
+        } else {
+            null
+        }
+        val title = localPlaylistTitle ?: id.type.replaceFirstChar { it.uppercase() }
+        return MediaItem.Builder()
+            .setMediaId(id.raw)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(mediaType)
+                    .build(),
+            )
+            .build()
     }
 
     override fun onSearch(
@@ -384,7 +444,9 @@ class LibrarySessionCallback @Inject constructor(
                 // browsed. Never block the selection on a cold playlist lookup; the
                 // tapped item already carries a playable buffomusic:// URI.
                 val songId = MediaId(current.mediaId)
-                val playable = cachedSongs(songParent[songId.raw])
+                val playable = cachedSongs(songParent[songId.raw]).ifEmpty {
+                    queueForSong(songId)
+                }
                 if (playable.isNotEmpty()) {
                     val index = playable.indexOfFirst { it.mediaId == songId.raw }
                         .takeIf { it >= 0 } ?: 0
@@ -569,12 +631,6 @@ class LibrarySessionCallback @Inject constructor(
     companion object {
         /** Legacy key Android Auto checks to enable voice search. */
         private const val SEARCH_SUPPORTED_KEY = "android.media.browse.SEARCH_SUPPORTED"
-
-        /** Container types whose children can become an instant playback queue. */
-        private val QUEUE_CONTAINER_TYPES = setOf("album", "playlist", "genre")
-
-        /** Local list sections that are useful as a car playback queue. */
-        private val LOCAL_QUEUE_SECTIONS = setOf("favorites", "recent")
 
         private const val CHILD_CACHE_SIZE = 8
 

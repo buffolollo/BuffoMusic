@@ -62,7 +62,7 @@ fun HomeScreen(
     onSearch: () -> Unit,
     onSettings: () -> Unit,
     onOpenSection: (String) -> Unit,
-    onPlay: (MediaContent.Song) -> Unit,
+    onPlay: (MediaContent.Song, List<MediaContent.Song>) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
 ) {
@@ -92,7 +92,7 @@ fun HomeScreen(
                             SectionHeader("Continue listening", "Pick up where you left off")
                             ContinueListeningCard(
                                 song = data.recent.first(),
-                                onPlay = { onPlay(data.recent.first()) },
+                                onPlay = { onPlay(data.recent.first(), data.recent) },
                             )
                         }
                     }
@@ -150,7 +150,7 @@ fun HomeScreen(
                                         subtitle = song.subtitle,
                                         artworkUri = song.artworkUri,
                                         modifier = Modifier.width(132.dp),
-                                        onClick = { onPlay(song) },
+                                        onClick = { onPlay(song, data.favorites) },
                                     )
                                     Spacer(Modifier.size(12.dp))
                                 }

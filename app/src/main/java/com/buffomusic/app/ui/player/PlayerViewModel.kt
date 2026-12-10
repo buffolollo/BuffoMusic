@@ -140,9 +140,14 @@ class PlayerViewModel @Inject constructor(
                 playback.failPending("The player is still starting. Tap the song again.")
                 return@launch
             }
-            val ordered = listOf(song) + queue.filterNot { it.id == song.id }
+            // Keep the caller's order intact. Moving the tapped song to the front used
+            // to break the queue (tapping track 5 of Favorites then skipped to track 1),
+            // and with shuffle enabled ExoPlayer starts at a random position unless the
+            // start index is explicit - which played a completely different song.
+            val ordered = if (queue.any { it.id == song.id }) queue else listOf(song) + queue
+            val startIndex = ordered.indexOfFirst { it.id == song.id }.coerceAtLeast(0)
             runCatching {
-                player.setMediaItems(ordered.map(mapper::toPlayable))
+                player.setMediaItems(ordered.map(mapper::toPlayable), startIndex, 0L)
                 player.prepare()
                 player.play()
             }.onFailure { error ->
@@ -272,6 +277,10 @@ class PlayerViewModel @Inject constructor(
                 player.seekToNextMediaItem()
                 return@launch
             }
+            // Only a one-off seed is topped up. A real collection queue (favorites,
+            // playlist, album, search results) must end on its own instead of being
+            // polluted with unrelated recommendations.
+            if (player.mediaItemCount > 1) return@launch
             val current = currentSong(player)
             if (current != null) {
                 val existing = (0 until player.mediaItemCount).mapNotNull { index ->

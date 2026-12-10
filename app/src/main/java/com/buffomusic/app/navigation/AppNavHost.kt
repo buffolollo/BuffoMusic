@@ -221,7 +221,7 @@ private fun AppNavContent(
                 onSearch = { navController.navigate(SearchRoute) },
                 onSettings = { navController.navigate(SettingsRoute) },
                 onOpenSection = { navController.navigate(LibraryRoute(it)) },
-                onPlay = { song -> onPlay(song, listOf(song)) },
+                onPlay = onPlay,
             )
         }
 
