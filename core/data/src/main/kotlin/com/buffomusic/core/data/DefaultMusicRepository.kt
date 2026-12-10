@@ -68,15 +68,15 @@ class DefaultMusicRepository @Inject constructor(
 
                 "playlists" -> {
                     // Local playlists plus Jellyfin playlists when the source is signed in.
+                    // Ask the source directly instead of checking its authState: a cold
+                    // start may not have restored the stored session yet, which made
+                    // Jellyfin playlists silently disappear until a later refresh.
                     val local = observePlaylists().first()
                     val jellyfin = runCatching {
-                        val provider = registry.byId("jellyfin")
-                        if (provider?.authState?.value is AuthState.SignedIn) {
-                            provider.children(MediaId.section("jellyfin", "playlists"))
-                                .getOrDefault(emptyList())
-                        } else {
-                            emptyList()
-                        }
+                        registry.byId("jellyfin")
+                            ?.children(MediaId.section("jellyfin", "playlists"))
+                            ?.getOrDefault(emptyList())
+                            .orEmpty()
                     }.getOrDefault(emptyList())
                     local + jellyfin
                 }
@@ -155,14 +155,12 @@ class DefaultMusicRepository @Inject constructor(
     }
 
     private suspend fun computeSearch(query: String): List<MediaContent> = coroutineScope {
-        // Jellyfin is optional. While it is signed out, querying it would produce a
-        // "Jellyfin is not signed in" failure that masks the primary YouTube source.
+        // Every provider owns its own sign-in/session state and returns an empty list
+        // when it is signed out. Filtering on authState here used to race the async
+        // session restore after a cold start and silently drop YouTube from search.
         // Sort by search priority so the primary source's relevance order leads the
         // merged list; within a provider the API's order is untouched.
         val providers = registry.all()
-            .filter { provider ->
-                !provider.requiresSignIn || provider.authState.value is AuthState.SignedIn
-            }
             .sortedByDescending { it.searchPriority }
         val outcomes = providers
             .map { provider -> async { provider.search(query) } }

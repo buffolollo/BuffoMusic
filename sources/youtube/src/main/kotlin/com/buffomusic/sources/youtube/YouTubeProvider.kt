@@ -13,6 +13,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.util.Locale
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -40,6 +42,11 @@ class YouTubeProvider @Inject constructor(
     /** Small in-memory cache so a search result can later be resolved by media id. */
     private val tracks = ConcurrentHashMap<String, ResolvedTrack>()
 
+    /** Whether the stored server configuration has been loaded in this process. */
+    @Volatile
+    private var sessionLoaded = false
+    private val sessionLock = Mutex()
+
     /** Search results are cheap to reuse for a short while (typing, paging, Auto browse). */
     private data class CachedSearch(val results: List<MediaContent>, val at: Long)
     private val searchCache = ConcurrentHashMap<String, CachedSearch>()
@@ -54,6 +61,7 @@ class YouTubeProvider @Inject constructor(
         _authState.value = AuthState.Authenticating
         resolver.configure(youtube.serverUrl, youtube.apiKey).getOrThrow()
         clearCaches()
+        sessionLoaded = true
         _authState.value = AuthState.SignedIn
     }.onFailure { error ->
         _authState.value = AuthState.Error(
@@ -67,16 +75,31 @@ class YouTubeProvider @Inject constructor(
         } else {
             AuthState.SignedOut
         }
+        sessionLoaded = true
+    }
+
+    /**
+     * Loads the stored server configuration on first use. Android Auto can start this
+     * process and immediately search/browse, so relying on the service's async startup
+     * restore left the provider "signed out" and search results empty on a cold start.
+     */
+    private suspend fun ensureSessionLoaded() {
+        if (sessionLoaded) return
+        sessionLock.withLock {
+            if (!sessionLoaded) restoreSession()
+        }
     }
 
     override suspend fun signOut() {
         runCatching { resolver.clearConfiguration() }
         clearCaches()
+        sessionLoaded = true
         _authState.value = AuthState.SignedOut
     }
 
     override suspend fun rootSections(): List<MediaContent.Section> {
-        if (!resolver.isConfigured()) return emptyList()
+        ensureSessionLoaded()
+        if (_authState.value !is AuthState.SignedIn) return emptyList()
         return listOf(
             MediaContent.Section(
                 id = MediaId.section(SOURCE_ID, "home"),
@@ -88,6 +111,7 @@ class YouTubeProvider @Inject constructor(
     }
 
     override suspend fun children(parentId: MediaId): Result<List<MediaContent>> = runCatching {
+        ensureSessionLoaded()
         if (parentId.type.lowercase() == "section" && parentId.itemId == "home") {
             search("music").getOrThrow()
         } else {
@@ -96,6 +120,7 @@ class YouTubeProvider @Inject constructor(
     }
 
     override suspend fun search(query: String): Result<List<MediaContent>> = runCatching {
+        ensureSessionLoaded()
         val key = query.trim().lowercase(Locale.ROOT)
         if (key.isEmpty()) return@runCatching emptyList()
         searchCache[key]?.let { cached ->
@@ -124,6 +149,7 @@ class YouTubeProvider @Inject constructor(
     }
 
     override suspend fun song(id: MediaId): Result<MediaContent.Song> = runCatching {
+        ensureSessionLoaded()
         tracks[id.itemId]?.let { return@runCatching it.toSong(id) }
 
         // After a process restart the in-memory track is gone. Fetch full metadata
@@ -141,6 +167,7 @@ class YouTubeProvider @Inject constructor(
     }
 
     override suspend fun resolve(songId: MediaId): Result<StreamInfo> = runCatching {
+        ensureSessionLoaded()
         // The stream URL only needs the video id, so playback starts immediately
         // even after a process restart (metadata is fetched separately when needed).
         val track = tracks[songId.itemId]

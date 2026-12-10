@@ -460,14 +460,14 @@ class PlaybackService : MediaLibraryService() {
 
     /**
      * Media3 only exposes next/previous transport controls (phone, notification and
-     * Android Auto) while a next item exists. Whenever the queue would otherwise end
-     * here, append the source's recommendations so skip always works and playback keeps
-     * going ("let YouTube choose the next song") instead of stopping.
+     * Android Auto) while a next item exists. A single tapped seed with no collection
+     * context is topped up with the source's recommendations so skip is not a dead end.
+     * Queues already built from a collection (favorites, playlist, album, search) are
+     * left untouched and end naturally.
      */
     private fun topUpQueue(mediaItem: MediaItem) {
         val player = playerProvider.player
-        val count = player.mediaItemCount
-        if (count > 1 && player.currentMediaItemIndex < count - 1) return
+        if (player.mediaItemCount > 1) return
         val mediaId = mediaItem.mediaId
         if (mediaId.isBlank()) return
         serviceScope.launch {
@@ -479,11 +479,7 @@ class PlaybackService : MediaLibraryService() {
             if (related.isEmpty()) return@launch
             // Bail out if the user changed the queue while we were looking.
             if (player.currentMediaItem?.mediaId != mediaId) return@launch
-            if (player.mediaItemCount > 1 &&
-                player.currentMediaItemIndex < player.mediaItemCount - 1
-            ) {
-                return@launch
-            }
+            if (player.mediaItemCount > 1) return@launch
             val existing = (0 until player.mediaItemCount).mapNotNull { index ->
                 runCatching { player.getMediaItemAt(index).mediaId }.getOrNull()
             }.toSet()
