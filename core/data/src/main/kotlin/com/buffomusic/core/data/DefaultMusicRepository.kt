@@ -227,12 +227,16 @@ class DefaultMusicRepository @Inject constructor(
         // A song can be tapped before the UI has enriched its artist, and after a
         // process restart only the media id survives. Recover missing fields from
         // the owning source so recents never stay stuck on "Unknown artist".
-        val enriched = if (song.subtitle.isNullOrBlank() || song.artworkUri.isNullOrBlank()) {
+        val needsTitle = song.title.isBlank() || song.title == UNKNOWN_TITLE
+        val enriched = if (needsTitle || song.subtitle.isNullOrBlank() || song.artworkUri.isNullOrBlank()) {
             runCatching { song(song.id).getOrNull() }.getOrNull()
         } else {
             null
         }
         val stored = song.copy(
+            // A synthesized fallback item (cold car selection) carries "Unknown";
+            // never persist that placeholder over the real title.
+            title = if (needsTitle) enriched?.title?.takeIf { it.isNotBlank() } ?: song.title else song.title,
             subtitle = song.subtitle?.takeIf { it.isNotBlank() } ?: enriched?.subtitle,
             artworkUri = song.artworkUri ?: enriched?.artworkUri,
             durationMs = song.durationMs.takeIf { it > 0 } ?: enriched?.durationMs ?: 0L,
@@ -458,6 +462,7 @@ class DefaultMusicRepository @Inject constructor(
     )
 
     companion object {
+        private const val UNKNOWN_TITLE = "Unknown"
         private const val SEARCH_TTL_MS = 60_000L
         private val json = Json { prettyPrint = true; ignoreUnknownKeys = true }
     }
