@@ -11,6 +11,7 @@ import androidx.media3.session.MediaConstants
 import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
 import com.buffomusic.core.model.SectionIcon
+import com.buffomusic.core.model.upgradeArtworkUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -171,7 +172,7 @@ class MediaItemMapper @Inject constructor(
     fun shuffleArtworkUri(): String = artworkUri(R.drawable.ic_shuffle_tile).toString()
 
     private fun artworkOrFallback(artwork: String?, resId: Int): String =
-        artwork?.takeIf { it.isNotBlank() } ?: artworkUri(resId).toString()
+        upgradeArtworkUri(artwork)?.takeIf { it.isNotBlank() } ?: artworkUri(resId).toString()
 
     private fun artworkUri(resId: Int): Uri {
         val resources = context.resources

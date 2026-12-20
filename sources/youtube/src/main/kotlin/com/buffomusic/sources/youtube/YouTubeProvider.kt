@@ -162,7 +162,7 @@ class YouTubeProvider @Inject constructor(
         MediaContent.Song(
             id = id,
             title = "YouTube track",
-            artworkUri = thumbnailFor(id.itemId),
+            artworkUri = highResThumbnailUrl(id.itemId),
         )
     }
 
@@ -233,15 +233,12 @@ class YouTubeProvider @Inject constructor(
             id = id,
             title = title,
             subtitle = artist?.takeIf { it.isNotBlank() },
-            artworkUri = artworkUri ?: thumbnailFor(videoId),
+            artworkUri = highResThumbnailUrl(videoId, artworkUri),
             durationMs = durationMs,
         )
 
     private fun ResolvedTrack.toSong(): MediaContent.Song =
         toSong(MediaId.of(SOURCE_ID, "song", videoId))
-
-    private fun thumbnailFor(videoId: String): String =
-        "https://i.ytimg.com/vi/$videoId/hqdefault.jpg"
 
     companion object {
         const val SOURCE_ID = "youtube"

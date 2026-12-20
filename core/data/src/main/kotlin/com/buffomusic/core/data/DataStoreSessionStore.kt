@@ -9,6 +9,7 @@ import androidx.datastore.preferences.preferencesDataStore
 import com.buffomusic.core.domain.SavedQueue
 import com.buffomusic.core.domain.SavedSong
 import com.buffomusic.core.domain.SessionStore
+import com.buffomusic.core.model.upgradeArtworkUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.first
 import kotlinx.serialization.Serializable
@@ -81,7 +82,7 @@ private fun SavedQueue.toDto() = QueueDto(
             mediaId = it.mediaId,
             title = it.title,
             subtitle = it.subtitle,
-            artworkUri = it.artworkUri,
+            artworkUri = upgradeArtworkUri(it.artworkUri),
             durationMs = it.durationMs,
         )
     },
@@ -97,7 +98,7 @@ private fun QueueDto.toDomain() = SavedQueue(
             mediaId = it.mediaId,
             title = it.title,
             subtitle = it.subtitle,
-            artworkUri = it.artworkUri,
+            artworkUri = upgradeArtworkUri(it.artworkUri),
             durationMs = it.durationMs,
         )
     },

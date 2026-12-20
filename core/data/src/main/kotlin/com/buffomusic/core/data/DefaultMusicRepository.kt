@@ -10,6 +10,7 @@ import com.buffomusic.core.model.MediaId
 import com.buffomusic.core.model.MediaType
 import com.buffomusic.core.model.SourceInfo
 import com.buffomusic.core.model.StreamInfo
+import com.buffomusic.core.model.upgradeArtworkUri
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -238,7 +239,7 @@ class DefaultMusicRepository @Inject constructor(
             // never persist that placeholder over the real title.
             title = if (needsTitle) enriched?.title?.takeIf { it.isNotBlank() } ?: song.title else song.title,
             subtitle = song.subtitle?.takeIf { it.isNotBlank() } ?: enriched?.subtitle,
-            artworkUri = song.artworkUri ?: enriched?.artworkUri,
+            artworkUri = upgradeArtworkUri(song.artworkUri ?: enriched?.artworkUri),
             durationMs = song.durationMs.takeIf { it > 0 } ?: enriched?.durationMs ?: 0L,
             album = song.album ?: enriched?.album,
             trackNumber = song.trackNumber.takeIf { it > 0 } ?: enriched?.trackNumber ?: 0,
@@ -265,7 +266,7 @@ class DefaultMusicRepository @Inject constructor(
                     mediaId = song.id.raw,
                     title = song.title,
                     subtitle = song.subtitle,
-                    artworkUri = song.artworkUri,
+                    artworkUri = upgradeArtworkUri(song.artworkUri),
                     addedAt = System.currentTimeMillis(),
                 ),
             )
@@ -285,7 +286,7 @@ class DefaultMusicRepository @Inject constructor(
                     id = MediaId.of(MediaId.LOCAL, "playlist", row.id),
                     title = row.name,
                     subtitle = if (row.songCount == 1) "1 track" else "${row.songCount} tracks",
-                    artworkUri = firstSongArtwork,
+                    artworkUri = upgradeArtworkUri(firstSongArtwork),
                     songCount = row.songCount,
                 )
             }
@@ -417,7 +418,7 @@ class DefaultMusicRepository @Inject constructor(
         mediaId = id.raw,
         title = title,
         subtitle = subtitle,
-        artworkUri = artworkUri,
+        artworkUri = upgradeArtworkUri(artworkUri),
         durationMs = durationMs,
     )
 
@@ -425,7 +426,7 @@ class DefaultMusicRepository @Inject constructor(
         id = MediaId(mediaId),
         title = title,
         subtitle = subtitle,
-        artworkUri = artworkUri,
+        artworkUri = upgradeArtworkUri(artworkUri),
         durationMs = durationMs,
     )
 
@@ -433,7 +434,7 @@ class DefaultMusicRepository @Inject constructor(
         mediaId = mediaId,
         title = title,
         subtitle = subtitle,
-        artworkUri = artworkUri,
+        artworkUri = upgradeArtworkUri(artworkUri),
         durationMs = durationMs,
     )
 
@@ -443,7 +444,7 @@ class DefaultMusicRepository @Inject constructor(
         mediaId = mediaId,
         title = title,
         subtitle = subtitle,
-        artworkUri = artworkUri,
+        artworkUri = upgradeArtworkUri(artworkUri),
         durationMs = durationMs,
     )
 
@@ -451,14 +452,14 @@ class DefaultMusicRepository @Inject constructor(
         id = MediaId(mediaId),
         title = title,
         subtitle = subtitle,
-        artworkUri = artworkUri,
+        artworkUri = upgradeArtworkUri(artworkUri),
     )
 
     private fun FavoriteSongEntity.toSong() = MediaContent.Song(
         id = MediaId(mediaId),
         title = title,
         subtitle = subtitle,
-        artworkUri = artworkUri,
+        artworkUri = upgradeArtworkUri(artworkUri),
     )
 
     companion object {

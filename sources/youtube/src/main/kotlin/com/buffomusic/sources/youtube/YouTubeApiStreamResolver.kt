@@ -61,8 +61,7 @@ private fun YouTubeTrackDto.toResolvedTrack(): ResolvedTrack {
         videoId = id,
         title = title.ifBlank { id },
         durationMs = durationSeconds.coerceAtLeast(0L) * 1_000L,
-        artworkUri = thumbnailUrl.takeIf { it.isNotBlank() }
-            ?: id.takeIf { it.isNotBlank() }?.let { "https://i.ytimg.com/vi/$it/hqdefault.jpg" },
+        artworkUri = highResThumbnailUrl(id, thumbnailUrl),
         artist = artist,
     )
 }

@@ -15,6 +15,7 @@ import com.buffomusic.core.media.PlaybackController
 import com.buffomusic.core.media.PlayerSnapshot
 import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
+import com.buffomusic.core.model.upgradeArtworkUri
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -114,7 +115,7 @@ class PlayerViewModel @Inject constructor(
                 mediaId = item.mediaId,
                 title = meta.title?.toString()?.takeIf { it.isNotBlank() } ?: "Unknown",
                 artist = meta.artist?.toString()?.takeIf { it.isNotBlank() },
-                artworkUri = meta.artworkUri?.toString(),
+                artworkUri = upgradeArtworkUri(meta.artworkUri?.toString()),
                 isCurrent = index == currentIndex,
             )
         }
@@ -212,7 +213,7 @@ class PlayerViewModel @Inject constructor(
                     id = MediaId(item.mediaId),
                     title = item.title,
                     subtitle = item.artist,
-                    artworkUri = item.artworkUri,
+                    artworkUri = upgradeArtworkUri(item.artworkUri),
                 )
                 playback.beginPending(pendingSong)
                 viewModelScope.launch { repository.preload(pendingSong.id) }

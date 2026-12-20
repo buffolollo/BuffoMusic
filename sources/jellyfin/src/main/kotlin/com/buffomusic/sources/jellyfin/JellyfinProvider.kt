@@ -516,7 +516,7 @@ class JellyfinProvider @Inject constructor(
 
     private fun imageUrl(itemId: String): String =
         "$serverUrl/Items/$itemId/Images/Primary?api_key=$token" +
-            "&maxWidth=512&maxHeight=512&quality=90"
+            "&maxWidth=$IMAGE_MAX_SIZE&maxHeight=$IMAGE_MAX_SIZE&quality=$IMAGE_QUALITY"
 
     /** Containers only use their own artwork; never a stray child album image. */
     private fun artworkForItem(dto: JellyfinItemDto): String? =
@@ -615,6 +615,8 @@ class JellyfinProvider @Inject constructor(
         const val PLAYLIST_PAGE_SIZE = 200
         const val PLAYLIST_PROBE_SIZE = 50
         const val MAX_CONCURRENT_PLAYLIST_PROBES = 8
+        const val IMAGE_MAX_SIZE = 1200
+        const val IMAGE_QUALITY = 95
 
         // List responses omit artists/album/artwork unless requested explicitly,
         // which is why some rows showed "Unknown artist" and no cover.

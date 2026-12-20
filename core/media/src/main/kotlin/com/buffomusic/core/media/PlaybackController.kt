@@ -9,6 +9,7 @@ import androidx.media3.common.util.UnstableApi
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.buffomusic.core.model.MediaContent
+import com.buffomusic.core.model.upgradeArtworkUri
 import com.google.common.util.concurrent.MoreExecutors
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.atomic.AtomicBoolean
@@ -94,7 +95,7 @@ class PlaybackController @Inject constructor(
             mediaId = song.id.raw,
             title = song.title,
             artist = song.subtitle,
-            artworkUri = song.artworkUri,
+            artworkUri = upgradeArtworkUri(song.artworkUri),
             isPlaying = false,
             playWhenReady = true,
             isBuffering = true,
@@ -227,7 +228,7 @@ class PlaybackController @Inject constructor(
             mediaId = item?.mediaId,
             title = metadata?.title?.toString(),
             artist = metadata?.artist?.toString(),
-            artworkUri = metadata?.artworkUri?.toString(),
+            artworkUri = upgradeArtworkUri(metadata?.artworkUri?.toString()),
             isPlaying = controller.isPlaying,
             playWhenReady = controller.playWhenReady,
             isBuffering = controller.playbackState == Player.STATE_BUFFERING,
