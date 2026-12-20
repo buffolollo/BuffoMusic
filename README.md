@@ -57,14 +57,14 @@
 
 | Area | Choice |
 |---|---|
-| Language | Kotlin 2.1 |
-| UI | Jetpack Compose, Material 3 |
-| Playback | AndroidX Media3 / ExoPlayer 1.5.1 |
-| DI | Hilt 2.53 |
-| Local data | Room 2.7, DataStore Preferences |
-| Networking | Ktor client, OkHttp |
-| Images | Coil 2.6 |
-| Build | Gradle 8.11.1, AGP 8.7.3, JDK 17, compileSdk 35, minSdk 30 |
+| Language | Kotlin 2.5 |
+| UI | Jetpack Compose (BOM 2026.12.00), Material 3 |
+| Playback | AndroidX Media3 / ExoPlayer 1.11.1 |
+| DI | Hilt 2.61 |
+| Local data | Room 2.8, DataStore Preferences 1.3 |
+| Networking | Ktor client 3.6, OkHttp 5.5 |
+| Images | Coil 3.7 |
+| Build | Gradle 9.9.4, AGP 9.5.3, JDK 17, compileSdk 37.1, minSdk 30 |
 
 ## Project layout
 
@@ -87,7 +87,7 @@ Dependency direction is inward: `app -> sources/* -> core/*`. A new source only 
 ### Requirements
 
 - JDK 17+
-- Android SDK 35 (installed automatically by AGP when missing)
+- Android SDK 37.1 (installed automatically by AGP when missing)
 - Android Studio or the Gradle wrapper (`./gradlew`)
 
 Point the build at your SDK by creating `local.properties` (gitignored):
