@@ -63,7 +63,7 @@ import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.buffomusic.app.R
 import com.buffomusic.app.ui.theme.BuffoMotion
 import com.buffomusic.app.ui.theme.BuffoType

@@ -384,8 +384,8 @@ class PlaybackService : MediaLibraryService() {
 
         override fun createMediaActionPendingIntent(
             mediaSession: MediaSession,
-            command: Long,
-        ): PendingIntent = mediaActionIntent(command)
+            command: Int,
+        ): PendingIntent = mediaActionIntent(command.toLong())
     }
 
     private fun mediaActionIntent(command: Long): PendingIntent {

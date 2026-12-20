@@ -43,7 +43,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.buffomusic.app.ui.components.ContentTile
 import com.buffomusic.app.ui.components.ErrorState
 import com.buffomusic.app.ui.components.LoadingState

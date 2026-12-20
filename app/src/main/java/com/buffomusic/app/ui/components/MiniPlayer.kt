@@ -34,7 +34,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.media3.session.MediaController
-import coil.compose.AsyncImage
+import coil3.compose.AsyncImage
 import com.buffomusic.core.media.PlayerSnapshot
 
 @Composable
