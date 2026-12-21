@@ -163,7 +163,7 @@ class LibrarySessionCallback @Inject constructor(
             putBoolean(SEARCH_SUPPORTED_KEY, true)
             putInt(
                 MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
-                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_GRID_ITEM,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
             )
             putInt(
                 MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,

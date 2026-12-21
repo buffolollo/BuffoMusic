@@ -515,17 +515,21 @@ class JellyfinProvider @Inject constructor(
     )
 
     private fun imageUrl(itemId: String): String =
-        "$serverUrl/Items/$itemId/Images/Primary?api_key=$token" +
-            "&maxWidth=$IMAGE_MAX_SIZE&maxHeight=$IMAGE_MAX_SIZE&quality=$IMAGE_QUALITY"
+        "$serverUrl/Items/$itemId/Images/Primary?maxWidth=$IMAGE_MAX_SIZE" +
+            "&format=Jpg&api_key=$token"
 
     /** Containers only use their own artwork; never a stray child album image. */
     private fun artworkForItem(dto: JellyfinItemDto): String? =
         if (dto.imageTags?.containsKey("Primary") == true) imageUrl(dto.id) else null
 
-    /** Tracks fall back to the album cover when they have no primary image of their own. */
+    /**
+     * Tracks and playlists use their album cover. Per-track primary images are
+     * often tiny embedded thumbnails, while the album's primary image is the
+     * full-resolution cover every other music app shows.
+     */
     private fun artworkForSong(dto: JellyfinItemDto): String? = when {
-        dto.imageTags?.containsKey("Primary") == true -> imageUrl(dto.id)
         !dto.albumId.isNullOrBlank() -> imageUrl(dto.albumId)
+        dto.imageTags?.containsKey("Primary") == true -> imageUrl(dto.id)
         else -> null
     }
 
@@ -615,8 +619,7 @@ class JellyfinProvider @Inject constructor(
         const val PLAYLIST_PAGE_SIZE = 200
         const val PLAYLIST_PROBE_SIZE = 50
         const val MAX_CONCURRENT_PLAYLIST_PROBES = 8
-        const val IMAGE_MAX_SIZE = 1200
-        const val IMAGE_QUALITY = 95
+        const val IMAGE_MAX_SIZE = 512
 
         // List responses omit artists/album/artwork unless requested explicitly,
         // which is why some rows showed "Unknown artist" and no cover.

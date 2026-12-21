@@ -31,6 +31,7 @@ dependencies {
     implementation(libs.media3.datasource)
     implementation(libs.media3.common)
     implementation(libs.media3.ui)
+    implementation(libs.okhttp)
 
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)

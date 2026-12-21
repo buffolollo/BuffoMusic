@@ -255,6 +255,14 @@ internal data class YouTubeTrackDto(
     val uploader: String = "",
     @SerialName("duration_seconds") val durationSeconds: Long = 0L,
     @SerialName("thumbnail_url") val thumbnailUrl: String = "",
+    val thumbnails: List<YouTubeThumbnailDto> = emptyList(),
     @SerialName("webpage_url") val webpageUrl: String = "",
     @SerialName("direct_audio_url") val directAudioUrl: String = "",
+)
+
+@Serializable
+internal data class YouTubeThumbnailDto(
+    val url: String = "",
+    val width: Int? = null,
+    val height: Int? = null,
 )

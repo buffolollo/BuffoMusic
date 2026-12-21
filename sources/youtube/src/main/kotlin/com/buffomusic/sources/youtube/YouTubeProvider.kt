@@ -9,6 +9,7 @@ import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
 import com.buffomusic.core.model.SectionIcon
 import com.buffomusic.core.model.StreamInfo
+import com.buffomusic.core.model.upgradeArtworkUri
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -233,7 +234,8 @@ class YouTubeProvider @Inject constructor(
             id = id,
             title = title,
             subtitle = artist?.takeIf { it.isNotBlank() },
-            artworkUri = highResThumbnailUrl(videoId, artworkUri),
+            artworkUri = artworkUri?.takeIf { it.isNotBlank() }?.let(::upgradeArtworkUri)
+                ?: highResThumbnailUrl(videoId),
             durationMs = durationMs,
         )
 

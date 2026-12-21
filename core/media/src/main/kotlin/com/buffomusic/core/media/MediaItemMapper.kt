@@ -1,9 +1,9 @@
 package com.buffomusic.core.media
 
-import android.content.ContentResolver
 import android.content.Context
 import android.net.Uri
 import android.os.Bundle
+import android.util.Log
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.util.UnstableApi
@@ -11,7 +11,6 @@ import androidx.media3.session.MediaConstants
 import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
 import com.buffomusic.core.model.SectionIcon
-import com.buffomusic.core.model.upgradeArtworkUri
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
@@ -43,29 +42,44 @@ class MediaItemMapper @Inject constructor(
             is MediaContent.Song -> toPlayable(content)
             is MediaContent.Album -> container(
                 content.id, content.title, content.subtitle,
-                artworkOrFallback(content.artworkUri, R.drawable.section_albums_tile),
+                ArtworkUris.forRemoteArtwork(
+                    context, content.id, content.artworkUri,
+                    R.drawable.section_albums_tile,
+                ),
                 MediaMetadata.MEDIA_TYPE_ALBUM,
             )
             is MediaContent.Artist -> container(
                 content.id, content.title, content.subtitle,
-                artworkOrFallback(content.artworkUri, R.drawable.section_artists_tile),
+                ArtworkUris.forRemoteArtwork(
+                    context, content.id, content.artworkUri,
+                    R.drawable.section_artists_tile,
+                ),
                 MediaMetadata.MEDIA_TYPE_ARTIST,
             )
             is MediaContent.Playlist -> container(
                 content.id, content.title, content.subtitle,
-                artworkOrFallback(content.artworkUri, R.drawable.section_playlists_tile),
+                ArtworkUris.forRemoteArtwork(
+                    context, content.id, content.artworkUri,
+                    R.drawable.section_playlists_tile,
+                ),
                 MediaMetadata.MEDIA_TYPE_PLAYLIST,
             )
             is MediaContent.Genre -> container(
                 content.id, content.title, content.subtitle,
-                artworkOrFallback(content.artworkUri, R.drawable.section_genres_tile),
+                ArtworkUris.forRemoteArtwork(
+                    context, content.id, content.artworkUri,
+                    R.drawable.section_genres_tile,
+                ),
                 MediaMetadata.MEDIA_TYPE_MIXED,
             )
             is MediaContent.Section -> container(
                 content.id,
                 content.title,
                 content.subtitle,
-                artworkOrFallback(content.artworkUri, sectionArtworkRes(content)),
+                ArtworkUris.forRemoteArtwork(
+                    context, content.id, content.artworkUri,
+                    sectionArtworkRes(content),
+                ),
                 MediaMetadata.MEDIA_TYPE_MIXED,
             )
         }
@@ -76,17 +90,20 @@ class MediaItemMapper @Inject constructor(
         .setMediaMetadata(
             MediaMetadata.Builder()
                 .setTitle("BuffoMusic")
-                .setArtworkUri(artworkUri(R.drawable.section_music_tile))
+                .setArtworkUri(ArtworkUris.resourceUri(context, R.drawable.section_music_tile))
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
                 .setMediaType(MediaMetadata.MEDIA_TYPE_MIXED)
-                .setExtras(contentStyle(categoryGrid = true))
+                .setExtras(contentStyle(MediaId(MediaId.ROOT)))
                 .build(),
         )
         .build()
 
     fun toPlayable(song: MediaContent.Song): MediaItem {
         remember(song)
+        val artwork = ArtworkUris.forRemoteArtwork(
+            context, song.id, song.artworkUri, R.drawable.section_songs_tile,
+        )
         return MediaItem.Builder()
             .setMediaId(song.id.raw)
             .setUri(PLAYBACK_URI + Uri.encode(song.id.raw))
@@ -95,11 +112,7 @@ class MediaItemMapper @Inject constructor(
                     .setTitle(song.title)
                     .setArtist(song.subtitle)
                     .setAlbumTitle(song.album)
-                    .setArtworkUri(
-                        Uri.parse(
-                            artworkOrFallback(song.artworkUri, R.drawable.section_songs_tile),
-                        ),
-                    )
+                    .setArtworkUri(Uri.parse(artwork))
                     .setDurationMs(song.durationMs.takeIf { it > 0L })
                     .setIsBrowsable(false)
                     .setIsPlayable(true)
@@ -115,20 +128,28 @@ class MediaItemMapper @Inject constructor(
         subtitle: String?,
         artworkUri: String?,
         mediaType: Int,
-    ): MediaItem = MediaItem.Builder()
-        .setMediaId(id.raw)
-        .setMediaMetadata(
-            MediaMetadata.Builder()
-                .setTitle(title)
-                .setSubtitle(subtitle)
-                .setArtworkUri(artworkUri?.let(Uri::parse))
-                .setIsBrowsable(true)
-                .setIsPlayable(false)
-                .setMediaType(mediaType)
-                .setExtras(contentStyle(categoryGrid = true))
-                .build(),
+    ): MediaItem {
+        val parsedArtwork = artworkUri?.let(Uri::parse)
+        Log.d(
+            ARTWORK_TAG,
+            "browse item id=${id.raw} artworkUri=$parsedArtwork " +
+                "(becomes MediaDescriptionCompat.iconUri)",
         )
-        .build()
+        return MediaItem.Builder()
+            .setMediaId(id.raw)
+            .setMediaMetadata(
+                MediaMetadata.Builder()
+                    .setTitle(title)
+                    .setSubtitle(subtitle)
+                    .setArtworkUri(parsedArtwork)
+                    .setIsBrowsable(true)
+                    .setIsPlayable(false)
+                    .setMediaType(mediaType)
+                    .setExtras(contentStyle(id))
+                    .build(),
+            )
+            .build()
+    }
 
     /**
      * Local root sections are rendered by Android Auto as tinted tab icons, so they
@@ -169,35 +190,58 @@ class MediaItemMapper @Inject constructor(
     }
 
     /** Dedicated artwork for the synthetic Android Auto Shuffle row. */
-    fun shuffleArtworkUri(): String = artworkUri(R.drawable.ic_shuffle_tile).toString()
+    fun shuffleArtworkUri(): String =
+        ArtworkUris.resourceUri(context, R.drawable.ic_shuffle_tile).toString()
 
-    private fun artworkOrFallback(artwork: String?, resId: Int): String =
-        upgradeArtworkUri(artwork)?.takeIf { it.isNotBlank() } ?: artworkUri(resId).toString()
-
-    private fun artworkUri(resId: Int): Uri {
-        val resources = context.resources
-        return Uri.Builder()
-            .scheme(ContentResolver.SCHEME_ANDROID_RESOURCE)
-            .authority(resources.getResourcePackageName(resId))
-            .appendPath(resources.getResourceTypeName(resId))
-            .appendPath(resources.getResourceEntryName(resId))
-            .build()
+    /**
+     * Android Auto content styles. Content grids (albums, playlists, artists,
+     * genres) must use GRID_ITEM, not CATEGORY_GRID_ITEM: category items are
+     * rendered as small category icons, which made covers look like tiny
+     * upscaled thumbnails. Albums, playlists, artists and genres also carry
+     * their own single-item grid style.
+     */
+    private fun contentStyle(id: MediaId): Bundle {
+        val type = id.type.lowercase()
+        val itemStyle = when (type) {
+            "album", "playlist", "artist", "genre" ->
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+            else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
+        }
+        val browsableStyle = when {
+            type == "section" -> sectionChildrenStyle(id)
+            type == "artist" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+            else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+        }
+        return Bundle().apply {
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, browsableStyle)
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            )
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, itemStyle)
+        }
     }
 
-    /** Tells Android Auto to render categories as tiles and tracks as a compact list. */
-    private fun contentStyle(categoryGrid: Boolean) = Bundle().apply {
-        putInt(
-            MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
-            if (categoryGrid) MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_GRID_ITEM
-            else MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM,
-        )
-        putInt(
-            MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
-            MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
-        )
+    private fun sectionChildrenStyle(id: MediaId): Int {
+        if (id.sourceId == MediaId.LOCAL) {
+            return when (id.itemId) {
+                "playlists" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+                "sources" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
+                else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+            }
+        }
+        if (id.sourceId == "youtube") {
+            return MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+        }
+        return when (id.itemId) {
+            "albums", "playlists", "genres" ->
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+            else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
+        }
     }
 
     companion object {
         const val PLAYBACK_URI = "buffomusic://song/"
+        private const val ARTWORK_TAG = "BuffoArtwork"
     }
 }
