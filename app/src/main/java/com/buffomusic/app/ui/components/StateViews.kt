@@ -1,5 +1,6 @@
 package com.buffomusic.app.ui.components
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,11 +8,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -19,10 +18,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import com.buffomusic.app.ui.theme.BuffoType
+import com.buffomusic.app.ui.theme.HeroShape
 
 @Composable
 fun LoadingState(modifier: Modifier = Modifier) {
@@ -31,24 +33,29 @@ fun LoadingState(modifier: Modifier = Modifier) {
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        Surface(
-            shape = CircleShape,
-            color = MaterialTheme.colorScheme.primaryContainer,
-            modifier = Modifier.size(68.dp),
+        Box(
+            modifier = Modifier.size(112.dp),
+            contentAlignment = Alignment.Center,
         ) {
-            Box(contentAlignment = Alignment.Center) {
-                CircularProgressIndicator(
-                    modifier = Modifier.size(28.dp),
-                    strokeWidth = 3.dp,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-            }
+            VinylDisc(
+                modifier = Modifier.size(108.dp),
+                rotating = true,
+            )
+            BrandMark(
+                modifier = Modifier.size(30.dp),
+                contentDescription = null,
+            )
         }
         Text(
-            text = "Loading your music",
+            text = "Tuning your library",
+            style = BuffoType.Editorial,
+            modifier = Modifier.padding(top = 16.dp),
+        )
+        Text(
+            text = "Warming up the reels…",
             style = MaterialTheme.typography.bodyMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(top = 18.dp),
+            modifier = Modifier.padding(top = 4.dp),
         )
     }
 }
@@ -61,8 +68,8 @@ fun EmptyState(
     actionLabel: String? = null,
     onAction: () -> Unit = {},
     modifier: Modifier = Modifier,
-    iconContainerColor: Color = MaterialTheme.colorScheme.surfaceContainerHigh,
-    iconColor: Color = MaterialTheme.colorScheme.primary,
+    iconContainerColor: Color = MaterialTheme.colorScheme.primaryContainer,
+    iconColor: Color = MaterialTheme.colorScheme.onPrimaryContainer,
 ) {
     Column(
         modifier = modifier.fillMaxSize().padding(32.dp),
@@ -70,24 +77,36 @@ fun EmptyState(
         verticalArrangement = Arrangement.Center,
     ) {
         Surface(
-            shape = CircleShape,
-            color = iconContainerColor,
-            modifier = Modifier.size(84.dp),
+            shape = HeroShape,
+            color = Color.Transparent,
+            modifier = Modifier.size(104.dp),
         ) {
-            Box(contentAlignment = Alignment.Center) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(
+                        Brush.linearGradient(
+                            listOf(
+                                iconContainerColor,
+                                MaterialTheme.colorScheme.surfaceContainerHigh,
+                            ),
+                        ),
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
                 Icon(
                     imageVector = icon,
                     contentDescription = null,
-                    modifier = Modifier.size(36.dp),
+                    modifier = Modifier.size(42.dp),
                     tint = iconColor,
                 )
             }
         }
         Text(
             text = title,
-            style = MaterialTheme.typography.titleLarge,
+            style = BuffoType.Editorial,
             textAlign = TextAlign.Center,
-            modifier = Modifier.padding(top = 20.dp),
+            modifier = Modifier.padding(top = 22.dp),
         )
         Text(
             text = message,
@@ -99,9 +118,11 @@ fun EmptyState(
                 .widthIn(max = 320.dp),
         )
         if (actionLabel != null) {
-            Button(onClick = onAction, modifier = Modifier.padding(top = 24.dp)) {
-                Text(actionLabel)
-            }
+            BuffoPrimaryPill(
+                text = actionLabel,
+                onClick = onAction,
+                modifier = Modifier.padding(top = 22.dp),
+            )
         }
     }
 }

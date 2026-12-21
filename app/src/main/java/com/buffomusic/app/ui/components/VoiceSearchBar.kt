@@ -5,14 +5,20 @@ import android.content.Intent
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -31,11 +37,15 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.buffomusic.app.ui.theme.BuffoTheme
+import com.buffomusic.app.ui.theme.BuffoType
+import com.buffomusic.app.ui.theme.PillShape
 
 /**
  * Typed search AND spoken search in one control.
@@ -54,6 +64,7 @@ fun VoiceSearchBar(
 ) {
     val focusManager = LocalFocusManager.current
     val keyboardController = LocalSoftwareKeyboardController.current
+    val edge = BuffoTheme.colors.tileEdge
 
     fun submit() {
         val trimmed = query.trim()
@@ -90,25 +101,53 @@ fun VoiceSearchBar(
         runCatching { speechLauncher.launch(intent) }
     }
 
-    Box(
+    Column(
         modifier = modifier
             .fillMaxWidth()
-            // The Search screen has no TopAppBar, so this field owns the status-bar
-            // inset itself; without it the bar slides up under the system bar.
             .windowInsetsPadding(WindowInsets.statusBars.only(WindowInsetsSides.Top))
-            .padding(horizontal = 16.dp, vertical = 8.dp),
+            .padding(horizontal = 20.dp, vertical = 10.dp),
     ) {
+        Text(
+            text = "FIND YOUR SOUND",
+            style = BuffoType.Eyebrow,
+            color = MaterialTheme.colorScheme.primary,
+        )
+        Row(verticalAlignment = Alignment.Bottom) {
+            Text(
+                text = "Search",
+                style = BuffoType.Hero,
+                modifier = Modifier.weight(1f),
+            )
+        }
+        Spacer(Modifier.size(10.dp))
         Surface(
-            modifier = Modifier.fillMaxWidth(),
-            shape = CircleShape,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, edge, PillShape),
+            shape = PillShape,
             color = MaterialTheme.colorScheme.surfaceContainerHigh,
         ) {
             TextField(
                 value = query,
                 onValueChange = onQueryChange,
                 modifier = Modifier.fillMaxWidth(),
-                placeholder = { Text("Search music") },
-                leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+                placeholder = { Text("Songs, artists, albums…") },
+                leadingIcon = {
+                    Box(
+                        modifier = Modifier
+                            .size(38.dp)
+                            .clip(CircleShape)
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Default.Search,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                },
                 trailingIcon = {
                     // Both actions must live in a Row. Emitting two IconButtons directly
                     // into the slot stacked them on top of each other, which is why the
@@ -119,8 +158,20 @@ fun VoiceSearchBar(
                                 Icon(Icons.Default.Close, contentDescription = "Clear search")
                             }
                         }
-                        IconButton(onClick = ::launchVoiceSearch) {
-                            Icon(Icons.Default.Mic, contentDescription = "Search by voice")
+                        Box(
+                            modifier = Modifier
+                                .padding(end = 4.dp)
+                                .size(40.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.primary),
+                        ) {
+                            IconButton(onClick = ::launchVoiceSearch) {
+                                Icon(
+                                    imageVector = Icons.Default.Mic,
+                                    contentDescription = "Search by voice",
+                                    tint = MaterialTheme.colorScheme.onPrimary,
+                                )
+                            }
                         }
                     }
                 },

@@ -1,22 +1,27 @@
 package com.buffomusic.app.ui.library
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -31,16 +36,12 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,13 +50,14 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.buffomusic.app.ui.playlists.PlaylistsViewModel
-import kotlinx.coroutines.launch
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.buffomusic.app.ui.components.BuffoIconButton
+import com.buffomusic.app.ui.components.BuffoPrimaryPill
 import com.buffomusic.app.ui.components.ContentTile
 import com.buffomusic.app.ui.components.EmptyState
 import com.buffomusic.app.ui.components.ErrorState
@@ -63,10 +65,16 @@ import com.buffomusic.app.ui.components.LoadingState
 import com.buffomusic.app.ui.components.SongRow
 import com.buffomusic.app.ui.components.fallbackIconFor
 import com.buffomusic.app.ui.components.tileImageFor
+import com.buffomusic.app.ui.playlists.PlaylistsViewModel
+import com.buffomusic.app.ui.theme.BuffoTheme
 import com.buffomusic.app.ui.theme.BuffoType
+import com.buffomusic.app.ui.theme.PanelShape
+import com.buffomusic.app.ui.theme.TileArchShape
+import com.buffomusic.app.ui.theme.TileCutShape
+import com.buffomusic.app.ui.theme.TileShape
 import com.buffomusic.core.model.MediaContent
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryScreen(
     onBack: () -> Unit,
@@ -122,63 +130,18 @@ fun LibraryScreen(
     }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TopAppBar(
-            title = {
-                Text(
-                    text = viewModel.title(),
-                    style = BuffoType.Editorial,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            },
-            navigationIcon = {
-                IconButton(onClick = onBack) {
-                    Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-                }
-            },
-            actions = {
-                if (viewModel.isPlaylistsList()) {
-                    IconButton(onClick = { newName = ""; showCreate = true }) {
-                        Icon(Icons.Default.Add, contentDescription = "New playlist")
-                    }
-                    var menuExpanded by remember { mutableStateOf(false) }
-                    Box {
-                        IconButton(onClick = { menuExpanded = true }) {
-                            Icon(Icons.Default.MoreVert, contentDescription = "Playlist options")
-                        }
-                        DropdownMenu(
-                            expanded = menuExpanded,
-                            onDismissRequest = { menuExpanded = false },
-                        ) {
-                            DropdownMenuItem(
-                                text = { Text("Import playlists") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.FileUpload, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    importLauncher.launch(arrayOf("application/json", "*/*"))
-                                },
-                            )
-                            DropdownMenuItem(
-                                text = { Text("Export playlists") },
-                                leadingIcon = {
-                                    Icon(Icons.Default.FileDownload, contentDescription = null)
-                                },
-                                onClick = {
-                                    menuExpanded = false
-                                    exportLauncher.launch("buffomusic-playlists.json")
-                                },
-                            )
-                        }
-                    }
-                }
-            },
+        LibraryHeader(
+            title = viewModel.title(),
+            onBack = onBack,
+            isPlaylistsList = viewModel.isPlaylistsList(),
+            onCreatePlaylist = { newName = ""; showCreate = true },
+            onImport = { importLauncher.launch(arrayOf("application/json", "*/*")) },
+            onExport = { exportLauncher.launch("buffomusic-playlists.json") },
         )
         status?.let { message ->
             Surface(
                 color = MaterialTheme.colorScheme.secondaryContainer,
-                shape = RoundedCornerShape(14.dp),
+                shape = RoundedCornerShape(16.dp),
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(horizontal = 20.dp, vertical = 4.dp),
@@ -187,7 +150,7 @@ fun LibraryScreen(
                     text = message,
                     color = MaterialTheme.colorScheme.onSecondaryContainer,
                     style = MaterialTheme.typography.bodySmall,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                 )
             }
         }
@@ -225,34 +188,39 @@ fun LibraryScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             .padding(bottom = 16.dp),
-                        contentPadding = PaddingValues(top = 0.dp),
+                        contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
                     ) {
                         item(key = "summary") {
-                            Row(
+                            val edge = BuffoTheme.colors.tileEdge
+                            Surface(
+                                shape = PanelShape,
+                                color = MaterialTheme.colorScheme.surfaceContainerLow,
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                                    .padding(horizontal = 20.dp, vertical = 8.dp)
+                                    .border(1.dp, edge, PanelShape),
                             ) {
-                                Column(modifier = Modifier.weight(1f)) {
-                                    Text(
-                                        text = "${songs.size} ${if (songs.size == 1) "song" else "songs"}",
-                                        style = MaterialTheme.typography.titleMedium,
+                                Row(
+                                    modifier = Modifier.padding(18.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "${songs.size} ${if (songs.size == 1) "track" else "tracks"}",
+                                            style = BuffoType.Editorial,
+                                        )
+                                        Text(
+                                            text = "Tap a track to start the queue",
+                                            style = MaterialTheme.typography.bodySmall,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        )
+                                    }
+                                    BuffoPrimaryPill(
+                                        text = "Play all",
+                                        icon = Icons.Default.PlayArrow,
+                                        onClick = { onPlay(songs.first(), songs) },
+                                        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 11.dp),
                                     )
-                                    Text(
-                                        text = "Tap a track to play it",
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    )
-                                }
-                                FilledTonalButton(onClick = { onPlay(songs.first(), songs) }) {
-                                    Icon(
-                                        imageVector = Icons.Default.PlayArrow,
-                                        contentDescription = null,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Play all")
                                 }
                             }
                         }
@@ -269,18 +237,24 @@ fun LibraryScreen(
                     }
                 } else {
                     LazyVerticalGrid(
-                        columns = GridCells.Adaptive(132.dp),
+                        columns = GridCells.Adaptive(148.dp),
                         horizontalArrangement = Arrangement.spacedBy(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(18.dp),
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(
                             start = 20.dp,
                             end = 20.dp,
-                            top = 12.dp,
-                            bottom = 16.dp,
+                            top = 10.dp,
+                            bottom = 20.dp,
                         ),
                     ) {
-                        items(containers, key = { it.id.raw }) { content ->
+                        itemsIndexed(containers, key = { _, content -> content.id.raw }) { index, content ->
+                            val shapes = listOf(TileCutShape, TileShape, TileArchShape)
+                            val accents = listOf(
+                                MaterialTheme.colorScheme.primaryContainer,
+                                MaterialTheme.colorScheme.secondaryContainer,
+                                MaterialTheme.colorScheme.tertiaryContainer,
+                            )
                             ContentTile(
                                 title = when (content) {
                                     is MediaContent.Album -> content.title
@@ -294,6 +268,8 @@ fun LibraryScreen(
                                 artworkUri = content.artworkUri,
                                 fallbackIcon = fallbackIconFor(content),
                                 imageModel = tileImageFor(content),
+                                shape = shapes[index % shapes.size],
+                                fallbackAccent = accents[index % accents.size],
                                 onClick = { onOpen(content.id.raw) },
                             )
                         }
@@ -325,5 +301,84 @@ fun LibraryScreen(
             },
             dismissButton = { TextButton(onClick = { showCreate = false }) { Text("Cancel") } },
         )
+    }
+}
+
+@Composable
+private fun LibraryHeader(
+    title: String,
+    onBack: () -> Unit,
+    isPlaylistsList: Boolean,
+    onCreatePlaylist: () -> Unit,
+    onImport: () -> Unit,
+    onExport: () -> Unit,
+) {
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 16.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        BuffoIconButton(
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            onClick = onBack,
+            contentDescription = "Back",
+        )
+        Spacer(Modifier.width(12.dp))
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "LIBRARY",
+                style = BuffoType.Eyebrow,
+                color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = title,
+                style = BuffoType.Editorial,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (isPlaylistsList) {
+            BuffoIconButton(
+                icon = Icons.Default.Add,
+                onClick = onCreatePlaylist,
+                contentDescription = "New playlist",
+            )
+            Spacer(Modifier.width(8.dp))
+            var menuExpanded by remember { mutableStateOf(false) }
+            Box {
+                BuffoIconButton(
+                    icon = Icons.Default.MoreVert,
+                    onClick = { menuExpanded = true },
+                    contentDescription = "Playlist options",
+                )
+                DropdownMenu(
+                    expanded = menuExpanded,
+                    onDismissRequest = { menuExpanded = false },
+                ) {
+                    DropdownMenuItem(
+                        text = { Text("Import playlists") },
+                        leadingIcon = {
+                            Icon(Icons.Default.FileUpload, contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onImport()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Export playlists") },
+                        leadingIcon = {
+                            Icon(Icons.Default.FileDownload, contentDescription = null)
+                        },
+                        onClick = {
+                            menuExpanded = false
+                            onExport()
+                        },
+                    )
+                }
+            }
+        }
     }
 }

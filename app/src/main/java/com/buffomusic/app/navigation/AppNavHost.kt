@@ -1,13 +1,33 @@
 package com.buffomusic.app.navigation
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.LocalIndication
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LibraryMusic
@@ -15,12 +35,6 @@ import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.NavigationBar
-import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.NavigationBarItemDefaults
-import androidx.compose.material3.NavigationRail
-import androidx.compose.material3.NavigationRailItem
-import androidx.compose.material3.NavigationRailItemDefaults
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,7 +42,13 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.util.UnstableApi
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -38,6 +58,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.buffomusic.app.ui.components.BrandMark
 import com.buffomusic.app.ui.components.MiniPlayer
 import com.buffomusic.app.ui.home.HomeScreen
 import com.buffomusic.app.ui.library.LibraryScreen
@@ -49,12 +70,16 @@ import com.buffomusic.app.ui.playlists.PlaylistsViewModel
 import com.buffomusic.app.ui.search.SearchScreen
 import com.buffomusic.app.ui.settings.SettingsScreen
 import com.buffomusic.app.ui.theme.BuffoMotion
+import com.buffomusic.app.ui.theme.BuffoTheme
+import com.buffomusic.app.ui.theme.BuffoType
+import com.buffomusic.app.ui.theme.DockShape
+import com.buffomusic.app.ui.theme.PillShape
 import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
 
 private data class Destination(
     val label: String,
-    val icon: androidx.compose.ui.graphics.vector.ImageVector,
+    val icon: ImageVector,
     val route: Any,
 )
 
@@ -108,60 +133,41 @@ fun AppNavHost() {
 
         Row(modifier = Modifier.fillMaxSize()) {
             if (!compact && showChrome) {
-                NavigationRail(containerColor = MaterialTheme.colorScheme.surfaceContainerLow) {
-                    destinations.forEach { destination ->
-                        NavigationRailItem(
-                            selected = isSelected(destination),
-                            onClick = { navigate(destination.route) },
-                            icon = { Icon(destination.icon, contentDescription = null) },
-                            label = { Text(destination.label) },
-                            colors = NavigationRailItemDefaults.colors(
-                                selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                            ),
-                        )
-                    }
-                }
+                BuffoRail(
+                    destinations = destinations,
+                    isSelected = ::isSelected,
+                    onSelect = { navigate(it.route) },
+                )
             }
 
             Scaffold(
                 modifier = Modifier.weight(1f),
-                // Each screen draws its own TopAppBar, and the bottom bar handles its
-                // own insets. Letting this Scaffold consume the status bar as well
-                // padded every page twice, leaving a large empty band above the title.
+                containerColor = MaterialTheme.colorScheme.background,
                 contentWindowInsets = WindowInsets(0, 0, 0, 0),
                 bottomBar = {
-                    if (compact && showChrome) {
-                        Column {
+                    if (showChrome) {
+                        if (compact) {
+                            Column {
+                                MiniPlayer(
+                                    snapshot = snapshot,
+                                    controller = controller,
+                                    onExpand = { navigate(PlayerRoute) },
+                                    progress = progress,
+                                )
+                                BuffoDock(
+                                    destinations = destinations,
+                                    isSelected = ::isSelected,
+                                    onSelect = { navigate(it.route) },
+                                )
+                            }
+                        } else {
                             MiniPlayer(
                                 snapshot = snapshot,
                                 controller = controller,
                                 onExpand = { navigate(PlayerRoute) },
                                 progress = progress,
+                                modifier = Modifier.padding(horizontal = 20.dp),
                             )
-                            NavigationBar(
-                                containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                                tonalElevation = 0.dp,
-                            ) {
-                                destinations.forEach { destination ->
-                                    NavigationBarItem(
-                                        selected = isSelected(destination),
-                                        onClick = { navigate(destination.route) },
-                                        icon = { Icon(destination.icon, contentDescription = null) },
-                                        label = { Text(destination.label) },
-                                        colors = NavigationBarItemDefaults.colors(
-                                            selectedIconColor = MaterialTheme.colorScheme.onPrimaryContainer,
-                                            selectedTextColor = MaterialTheme.colorScheme.onSurface,
-                                            indicatorColor = MaterialTheme.colorScheme.primaryContainer,
-                                            unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                            unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        ),
-                                    )
-                                }
-                            }
                         }
                     }
                 },
@@ -182,6 +188,183 @@ fun AppNavHost() {
             song = song,
             viewModel = playlistsViewModel,
             onDismiss = { pendingPlaylistSong = null },
+        )
+    }
+}
+
+@Composable
+private fun BuffoDock(
+    destinations: List<Destination>,
+    isSelected: (Destination) -> Boolean,
+    onSelect: (Destination) -> Unit,
+) {
+    val edge = BuffoTheme.colors.tileEdge
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .navigationBarsPadding()
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(DockShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh)
+                .border(1.dp, edge, DockShape)
+                .padding(horizontal = 6.dp, vertical = 6.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            destinations.forEach { destination ->
+                DockItem(
+                    destination = destination,
+                    selected = isSelected(destination),
+                    onClick = { onSelect(destination) },
+                    modifier = Modifier.weight(1f),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun DockItem(
+    destination: Destination,
+    selected: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = BuffoMotion.fastSpatial(),
+        label = "dockItemScale",
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else Color.Transparent,
+        animationSpec = BuffoMotion.effects(),
+        label = "dockContainer",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = BuffoMotion.effects(),
+        label = "dockContent",
+    )
+    Column(
+        modifier = modifier
+            .scale(scale)
+            .clip(PillShape)
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = destination.icon,
+            contentDescription = destination.label,
+            tint = content,
+            modifier = Modifier.size(if (selected) 24.dp else 22.dp),
+        )
+        Spacer(Modifier.height(3.dp))
+        Text(
+            text = destination.label,
+            style = BuffoType.Eyebrow,
+            color = content,
+            maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun BuffoRail(
+    destinations: List<Destination>,
+    isSelected: (Destination) -> Boolean,
+    onSelect: (Destination) -> Unit,
+) {
+    val edge = BuffoTheme.colors.tileEdge
+    Column(
+        modifier = Modifier
+            .width(94.dp)
+            .fillMaxHeight()
+            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .border(1.dp, edge.copy(alpha = 0.4f))
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(horizontal = 10.dp, vertical = 16.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        BrandMark(size = 46.dp, contentDescription = "BuffoMusic")
+        Spacer(Modifier.height(24.dp))
+        destinations.forEach { destination ->
+            RailItem(
+                destination = destination,
+                selected = isSelected(destination),
+                onClick = { onSelect(destination) },
+            )
+            Spacer(Modifier.height(6.dp))
+        }
+    }
+}
+
+@Composable
+private fun RailItem(
+    destination: Destination,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.92f else 1f,
+        animationSpec = BuffoMotion.fastSpatial(),
+        label = "railItemScale",
+    )
+    val container by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.primaryContainer
+        else Color.Transparent,
+        animationSpec = BuffoMotion.effects(),
+        label = "railContainer",
+    )
+    val content by animateColorAsState(
+        targetValue = if (selected) MaterialTheme.colorScheme.onPrimaryContainer
+        else MaterialTheme.colorScheme.onSurfaceVariant,
+        animationSpec = BuffoMotion.effects(),
+        label = "railContent",
+    )
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .scale(scale)
+            .clip(RoundedCornerShape(22.dp))
+            .background(container)
+            .clickable(
+                interactionSource = interaction,
+                indication = LocalIndication.current,
+                role = Role.Tab,
+                onClick = onClick,
+            )
+            .padding(vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Icon(
+            imageVector = destination.icon,
+            contentDescription = destination.label,
+            tint = content,
+            modifier = Modifier.size(24.dp),
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+            text = destination.label,
+            style = BuffoType.Eyebrow,
+            color = content,
+            maxLines = 1,
         )
     }
 }
@@ -207,10 +390,6 @@ private fun AppNavContent(
         navController = navController,
         startDestination = HomeRoute,
         modifier = Modifier.padding(padding),
-        // Fast, matched crossfade. The stock Navigation-Compose transition is long
-        // enough for the outgoing page to stay on top and swallow the next tap;
-        // removing the exit entirely leaves a ghost frame instead. ~120 ms is short
-        // enough to feel instant and still removes the old page cleanly.
         enterTransition = { fadeIn(animationSpec = BuffoMotion.navigation()) },
         exitTransition = { fadeOut(animationSpec = BuffoMotion.navigation()) },
         popEnterTransition = { fadeIn(animationSpec = BuffoMotion.navigation()) },

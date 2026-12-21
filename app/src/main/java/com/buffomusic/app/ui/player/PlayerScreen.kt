@@ -13,7 +13,9 @@ import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
@@ -93,6 +95,7 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -113,10 +116,17 @@ import androidx.media3.common.util.UnstableApi
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
+import com.buffomusic.app.ui.components.BuffoIconButton
+import com.buffomusic.app.ui.components.BuffoStageBackground
+import com.buffomusic.app.ui.components.EqualizerBars
+import com.buffomusic.app.ui.components.VinylDisc
 import com.buffomusic.app.ui.components.formatDuration
 import com.buffomusic.app.ui.theme.BuffoMotion
+import com.buffomusic.app.ui.theme.BuffoTheme
 import com.buffomusic.app.ui.theme.BuffoType
 import com.buffomusic.app.ui.theme.HeroShape
+import com.buffomusic.app.ui.theme.SleeveShape
+import com.buffomusic.app.ui.theme.TileShape
 import com.buffomusic.core.media.PlayerSnapshot
 import com.buffomusic.core.model.MediaContent
 import kotlinx.coroutines.launch
@@ -190,18 +200,10 @@ fun PlayerScreen(
             )
         },
     ) { padding ->
-        Box(
+        BuffoStageBackground(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(padding)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            MaterialTheme.colorScheme.surfaceContainerLow,
-                            MaterialTheme.colorScheme.background,
-                        ),
-                    ),
-                ),
+                .padding(padding),
         ) {
             BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
                 val wide = maxWidth >= 600.dp
@@ -286,30 +288,38 @@ private fun NowPlayingTopBar(
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .background(MaterialTheme.colorScheme.surfaceContainerLow)
+            .background(Color.Transparent)
             .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(horizontal = 8.dp, vertical = 2.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconButton(onClick = onBack) {
-            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
-        }
+        BuffoIconButton(
+            icon = Icons.AutoMirrored.Filled.ArrowBack,
+            onClick = onBack,
+            contentDescription = "Back",
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+        )
         Spacer(Modifier.weight(1f))
-        IconButton(onClick = onQueue) {
-            Icon(
-                imageVector = Icons.AutoMirrored.Filled.QueueMusic,
-                contentDescription = if (queueCount > 0) {
-                    "Queue, $queueCount ${if (queueCount == 1) "track" else "tracks"}"
-                } else {
-                    "Queue"
-                },
-            )
-        }
+        BuffoIconButton(
+            icon = Icons.AutoMirrored.Filled.QueueMusic,
+
+            onClick = onQueue,
+            contentDescription = if (queueCount > 0) {
+                "Queue, $queueCount ${if (queueCount == 1) "track" else "tracks"}"
+            } else {
+                "Queue"
+            },
+            containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+        )
         var menuExpanded by remember { mutableStateOf(false) }
+        Spacer(Modifier.width(8.dp))
         Box {
-            IconButton(onClick = { menuExpanded = true }) {
-                Icon(Icons.Default.MoreVert, contentDescription = "More options")
-            }
+            BuffoIconButton(
+                icon = Icons.Default.MoreVert,
+                onClick = { menuExpanded = true },
+                contentDescription = "More options",
+                containerColor = MaterialTheme.colorScheme.surfaceContainerHigh.copy(alpha = 0.82f),
+            )
             DropdownMenu(
                 expanded = menuExpanded,
                 onDismissRequest = { menuExpanded = false },
@@ -500,17 +510,35 @@ private fun Artwork(
         }
     }
 
+    val edge = BuffoTheme.colors.tileEdge
+    val coverSize = size * 0.86f
     Box(
         modifier = Modifier
             .size(size)
             .scale(artworkScale),
         contentAlignment = Alignment.Center,
     ) {
+        VinylDisc(
+            modifier = Modifier
+                .size(size * 0.76f)
+                .align(Alignment.CenterEnd),
+            rotating = isPlaying,
+        )
         Box(
             modifier = Modifier
-                .fillMaxSize()
-                .clip(HeroShape)
-                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                .size(coverSize)
+                .align(Alignment.CenterStart)
+                .clip(SleeveShape)
+                .background(
+                    Brush.linearGradient(
+                        listOf(
+                            MaterialTheme.colorScheme.primaryContainer,
+                            MaterialTheme.colorScheme.surfaceContainerHigh,
+                            MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.7f),
+                        ),
+                    ),
+                )
+                .border(1.dp, edge, SleeveShape),
             contentAlignment = Alignment.Center,
         ) {
             Icon(
@@ -519,16 +547,16 @@ private fun Artwork(
                 tint = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.size(56.dp),
             )
-        }
-        if (request != null) {
-            AsyncImage(
-                model = request,
-                contentDescription = "Album artwork",
-                contentScale = ContentScale.Crop,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .clip(HeroShape),
-            )
+            if (request != null) {
+                AsyncImage(
+                    model = request,
+                    contentDescription = "Album artwork",
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(SleeveShape),
+                )
+            }
         }
     }
 }
@@ -547,6 +575,14 @@ private fun TrackHeading(
                 style = BuffoType.Eyebrow,
                 color = MaterialTheme.colorScheme.primary,
             )
+            if (snapshot.playWhenReady) {
+                Spacer(Modifier.width(8.dp))
+                EqualizerBars(
+                    modifier = Modifier.size(16.dp, 11.dp),
+                    playing = true,
+                    color = MaterialTheme.colorScheme.primary,
+                )
+            }
             if (queuePosition != null) {
                 Text(
                     text = "  ·  $queuePosition",
@@ -731,9 +767,11 @@ private fun ScrubberTrack(
     onScrub: (Float) -> Unit,
     onCommit: (Float) -> Unit,
 ) {
-    val thumbPx = with(LocalDensity.current) { 20.dp.toPx() }
+    val thumbPx = with(LocalDensity.current) { 22.dp.toPx() }
     val trackColor = MaterialTheme.colorScheme.surfaceContainerHighest
     val progressColor = MaterialTheme.colorScheme.primary
+    val secondaryColor = MaterialTheme.colorScheme.secondary
+    val holeColor = MaterialTheme.colorScheme.background
 
     Box(
         modifier = Modifier
@@ -778,7 +816,7 @@ private fun ScrubberTrack(
             val thumbRadius = thumbPx / 2f
             val start = thumbRadius
             val end = size.width - thumbRadius
-            val trackHeight = 6.dp.toPx()
+            val trackHeight = 8.dp.toPx()
             val trackRadius = CornerRadius(trackHeight / 2f)
             val y = size.height / 2f
 
@@ -791,7 +829,11 @@ private fun ScrubberTrack(
             val filled = start + (end - start) * fraction
             if (filled > start) {
                 drawRoundRect(
-                    color = progressColor,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(progressColor, secondaryColor),
+                        startX = start,
+                        endX = end,
+                    ),
                     topLeft = Offset(start, y - trackHeight / 2f),
                     size = Size(filled - start, trackHeight),
                     cornerRadius = trackRadius,
@@ -800,6 +842,11 @@ private fun ScrubberTrack(
             drawCircle(
                 color = progressColor,
                 radius = thumbRadius,
+                center = Offset(filled, y),
+            )
+            drawCircle(
+                color = Color.White.copy(alpha = 0.5f),
+                radius = thumbRadius * 0.26f,
                 center = Offset(filled, y),
             )
         }
@@ -832,12 +879,15 @@ private fun TransportControls(
         )
         IconButton(
             onClick = onPrevious,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             Icon(
                 imageVector = Icons.Default.SkipPrevious,
                 contentDescription = "Previous track",
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
         PlayButton(
@@ -848,12 +898,15 @@ private fun TransportControls(
         )
         IconButton(
             onClick = onNext,
-            modifier = Modifier.size(56.dp),
+            modifier = Modifier
+                .size(54.dp)
+                .clip(CircleShape)
+                .background(MaterialTheme.colorScheme.surfaceContainerHigh),
         ) {
             Icon(
                 imageVector = Icons.Default.SkipNext,
                 contentDescription = "Next track",
-                modifier = Modifier.size(34.dp),
+                modifier = Modifier.size(30.dp),
             )
         }
         ModeButton(
@@ -921,12 +974,35 @@ private fun PlayButton(
     enabled: Boolean,
     onClick: () -> Unit,
 ) {
-    FloatingActionButton(
-        onClick = { if (enabled && !isBuffering) onClick() },
-        modifier = Modifier.size(76.dp),
-        shape = RoundedCornerShape(26.dp),
-        containerColor = MaterialTheme.colorScheme.primary,
-        contentColor = MaterialTheme.colorScheme.onPrimary,
+    val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
+    val pressed by interaction.collectIsPressedAsState()
+    val scale by animateFloatAsState(
+        targetValue = if (pressed) 0.93f else 1f,
+        animationSpec = BuffoMotion.fastSpatial(),
+        label = "playButtonScale",
+    )
+    val shape = RoundedCornerShape(30.dp)
+    Box(
+        modifier = Modifier
+            .size(82.dp)
+            .scale(scale)
+            .clip(shape)
+            .background(
+                Brush.linearGradient(
+                    listOf(
+                        MaterialTheme.colorScheme.primary,
+                        Color(0xFFFF7E5F),
+                    ),
+                ),
+            )
+            .clickable(
+                interactionSource = interaction,
+                indication = androidx.compose.foundation.LocalIndication.current,
+                enabled = enabled,
+                role = androidx.compose.ui.semantics.Role.Button,
+                onClick = { if (enabled && !isBuffering) onClick() },
+            ),
+        contentAlignment = Alignment.Center,
     ) {
         if (isBuffering) {
             CircularProgressIndicator(
@@ -954,7 +1030,8 @@ private fun PlayButton(
                 Icon(
                     imageVector = if (playing) Icons.Default.Pause else Icons.Default.PlayArrow,
                     contentDescription = if (playing) "Pause" else "Play",
-                    modifier = Modifier.size(36.dp),
+                    tint = MaterialTheme.colorScheme.onPrimary,
+                    modifier = Modifier.size(38.dp),
                 )
             }
         }

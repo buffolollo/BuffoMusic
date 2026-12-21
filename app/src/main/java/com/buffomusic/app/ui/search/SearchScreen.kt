@@ -1,6 +1,7 @@
 package com.buffomusic.app.ui.search
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -16,7 +17,6 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
@@ -42,6 +42,11 @@ import com.buffomusic.app.ui.components.SongRow
 import com.buffomusic.app.ui.components.VoiceSearchBar
 import com.buffomusic.app.ui.components.fallbackIconFor
 import com.buffomusic.app.ui.components.tileImageFor
+import com.buffomusic.app.ui.theme.BuffoTheme
+import com.buffomusic.app.ui.theme.BuffoType
+import com.buffomusic.app.ui.theme.TileArchShape
+import com.buffomusic.app.ui.theme.TileCutShape
+import com.buffomusic.app.ui.theme.TileShape
 import com.buffomusic.core.model.MediaContent
 
 @Composable
@@ -71,36 +76,35 @@ fun SearchScreen(
                         modifier = Modifier.fillMaxSize(),
                         contentPadding = PaddingValues(top = 4.dp, bottom = 16.dp),
                     ) {
-                        item(key = "recent-header") { SectionHeader("Recent searches") }
-                        itemsIndexed(recent, key = { _, previous -> previous }) { _, previous ->
+                        item(key = "recent-header") {
+                            SectionHeader(
+                                title = "Recent searches",
+                                subtitle = "Tap to run it again",
+                                eyebrow = "HISTORY",
+                            )
+                        }
+                        itemsIndexed(recent, key = { _, previous -> previous }) { index, previous ->
+                            val edge = BuffoTheme.colors.tileEdge
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 20.dp, vertical = 2.dp)
-                                    .clip(RoundedCornerShape(14.dp))
+                                    .padding(horizontal = 20.dp, vertical = 4.dp)
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(MaterialTheme.colorScheme.surfaceContainerLow)
+                                    .border(1.dp, edge, RoundedCornerShape(22.dp))
                                     .clickable {
                                         viewModel.onQueryChange(previous)
                                         viewModel.onSearch(previous)
                                     }
-                                    .padding(horizontal = 12.dp, vertical = 12.dp),
+                                    .padding(horizontal = 14.dp, vertical = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(36.dp)
-                                        .clip(CircleShape)
-                                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Default.History,
-                                        contentDescription = null,
-                                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        modifier = Modifier.size(18.dp),
-                                    )
-                                }
-                                Spacer(Modifier.width(12.dp))
+                                Text(
+                                    text = (index + 1).toString().padStart(2, '0'),
+                                    style = BuffoType.Tabular,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                                Spacer(Modifier.width(14.dp))
                                 Text(
                                     text = previous,
                                     style = MaterialTheme.typography.bodyLarge,
@@ -109,10 +113,10 @@ fun SearchScreen(
                                     modifier = Modifier.weight(1f),
                                 )
                                 Icon(
-                                    imageVector = Icons.Default.Search,
+                                    imageVector = Icons.Default.History,
                                     contentDescription = null,
                                     tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    modifier = Modifier.size(18.dp),
+                                    modifier = Modifier.size(20.dp),
                                 )
                             }
                         }
@@ -151,15 +155,24 @@ fun SearchScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(bottom = 16.dp),
-                    contentPadding = PaddingValues(top = 0.dp),
+                    contentPadding = PaddingValues(top = 4.dp, bottom = 12.dp),
                 ) {
                     if (others.isNotEmpty()) {
                         item(key = "browse-header") {
-                            SectionHeader("Albums, artists & playlists")
+                            SectionHeader(
+                                title = "Albums, artists & playlists",
+                                eyebrow = "EXPLORE",
+                            )
                         }
                         item(key = "browse-row") {
                             LazyRow(contentPadding = PaddingValues(horizontal = 20.dp)) {
-                                items(others, key = { it.id.raw }) { content ->
+                                itemsIndexed(others, key = { _, content -> content.id.raw }) { index, content ->
+                                    val shapes = listOf(TileCutShape, TileShape, TileArchShape)
+                                    val accents = listOf(
+                                        MaterialTheme.colorScheme.primaryContainer,
+                                        MaterialTheme.colorScheme.secondaryContainer,
+                                        MaterialTheme.colorScheme.tertiaryContainer,
+                                    )
                                     ContentTile(
                                         title = when (content) {
                                             is MediaContent.Album -> content.title
@@ -171,11 +184,14 @@ fun SearchScreen(
                                         },
                                         subtitle = content.subtitle,
                                         artworkUri = content.artworkUri,
-                                        modifier = Modifier.width(132.dp),
+                                        modifier = Modifier.width(148.dp),
+                                        shape = shapes[index % shapes.size],
+                                        fallbackAccent = accents[index % accents.size],
                                         fallbackIcon = fallbackIconFor(content),
                                         imageModel = tileImageFor(content),
                                         onClick = { onOpen(content.id.raw) },
                                     )
+                                    Spacer(Modifier.width(14.dp))
                                 }
                             }
                         }
@@ -183,7 +199,11 @@ fun SearchScreen(
 
                     if (songs.isNotEmpty()) {
                         item(key = "songs-header") {
-                            SectionHeader("Songs", "${songs.size} results")
+                            SectionHeader(
+                                title = "Tracks",
+                                subtitle = "${songs.size} results",
+                                eyebrow = "MATCHES",
+                            )
                         }
                         items(songs, key = { it.id.raw }) { song ->
                             SongRow(
