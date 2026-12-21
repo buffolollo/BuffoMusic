@@ -70,7 +70,7 @@ class MediaItemMapper @Inject constructor(
                     context, content.id, content.artworkUri,
                     R.drawable.section_genres_tile,
                 ),
-                MediaMetadata.MEDIA_TYPE_MIXED,
+                MediaMetadata.MEDIA_TYPE_GENRE,
             )
             is MediaContent.Section -> container(
                 content.id,
@@ -80,7 +80,7 @@ class MediaItemMapper @Inject constructor(
                     context, content.id, content.artworkUri,
                     sectionArtworkRes(content),
                 ),
-                MediaMetadata.MEDIA_TYPE_MIXED,
+                sectionMediaType(content),
             )
         }
     }
@@ -93,7 +93,7 @@ class MediaItemMapper @Inject constructor(
                 .setArtworkUri(ArtworkUris.resourceUri(context, R.drawable.section_music_tile))
                 .setIsBrowsable(true)
                 .setIsPlayable(false)
-                .setMediaType(MediaMetadata.MEDIA_TYPE_MIXED)
+                .setMediaType(MediaMetadata.MEDIA_TYPE_FOLDER_MIXED)
                 .setExtras(contentStyle(MediaId(MediaId.ROOT)))
                 .build(),
         )
@@ -152,6 +152,31 @@ class MediaItemMapper @Inject constructor(
     }
 
     /**
+     * Android Auto only treats browsable containers as folders when they carry a
+     * FOLDER_* media type; MEDIA_TYPE_MIXED made it ignore the category layout
+     * hints on tabs such as Home. Match the working Tonearm browse tree.
+     */
+    private fun sectionMediaType(section: MediaContent.Section): Int {
+        val itemId = section.id.itemId
+        return when (section.id.sourceId) {
+            MediaId.LOCAL -> when (itemId) {
+                "playlists" -> MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS
+                else -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+            }
+
+            "jellyfin" -> when (itemId) {
+                "albums" -> MediaMetadata.MEDIA_TYPE_FOLDER_ALBUMS
+                "artists" -> MediaMetadata.MEDIA_TYPE_FOLDER_ARTISTS
+                "genres" -> MediaMetadata.MEDIA_TYPE_FOLDER_GENRES
+                "playlists" -> MediaMetadata.MEDIA_TYPE_FOLDER_PLAYLISTS
+                else -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+            }
+
+            else -> MediaMetadata.MEDIA_TYPE_FOLDER_MIXED
+        }
+    }
+
+    /**
      * Local root sections are rendered by Android Auto as tinted tab icons, so they
      * need transparent monochrome glyphs. Source sections (YouTube/Jellyfin) are
      * rendered as content tiles and get full-bleed, category-specific artwork.
@@ -159,7 +184,10 @@ class MediaItemMapper @Inject constructor(
     private fun sectionArtworkRes(section: MediaContent.Section): Int {
         if (section.id.sourceId == MediaId.LOCAL) {
             return when (section.id.itemId) {
+                "home" -> R.drawable.ic_auto_home
                 "recent" -> R.drawable.section_recent_glyph
+                "browse" -> R.drawable.ic_auto_browse
+                "library" -> R.drawable.ic_auto_library
                 "favorites" -> R.drawable.section_favorites_glyph
                 "playlists" -> R.drawable.section_playlists_glyph
                 "sources" -> R.drawable.section_sources_glyph
@@ -202,31 +230,29 @@ class MediaItemMapper @Inject constructor(
      */
     private fun contentStyle(id: MediaId): Bundle {
         val type = id.type.lowercase()
-        val itemStyle = when (type) {
-            "album", "playlist", "artist", "genre" ->
-                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
-            else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
-        }
         val browsableStyle = when {
             type == "section" -> sectionChildrenStyle(id)
             type == "artist" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
             else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
         }
+        val playableStyle = MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
         return Bundle().apply {
+            // Do not set SINGLE_ITEM here: the same album/playlist can be rendered
+            // as a wide card on Home, a square tile on Browse or a list row in
+            // Library. The parent container's layout hint decides its appearance.
             putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE, browsableStyle)
-            putInt(
-                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
-                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
-            )
-            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_SINGLE_ITEM, itemStyle)
+            putInt(MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE, playableStyle)
         }
     }
 
     private fun sectionChildrenStyle(id: MediaId): Int {
         if (id.sourceId == MediaId.LOCAL) {
             return when (id.itemId) {
-                "playlists" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
-                "sources" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
+                "home" -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_GRID_ITEM
+                "browse", "playlists" ->
+                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
+                "library", "sources" ->
+                    MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM
                 else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
             }
         }
@@ -234,7 +260,7 @@ class MediaItemMapper @Inject constructor(
             return MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
         }
         return when (id.itemId) {
-            "albums", "playlists", "genres" ->
+            "albums", "playlists", "genres", "artists" ->
                 MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM
             else -> MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM
         }

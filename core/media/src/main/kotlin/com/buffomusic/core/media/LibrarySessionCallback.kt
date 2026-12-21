@@ -194,13 +194,76 @@ class LibrarySessionCallback @Inject constructor(
             cacheChildren(parentId, children)
         }
         // Every playlist / album / song-list gets an explicit Shuffle action as its
-        // first row. It expands to the same children in random order when tapped.
-        val items = if (children.any { it.isPlayableSong() }) {
+        // first row. Root tabs (Home, Recents, Browse, Library) keep their clean
+        // Spotify-like grid/list layout without a synthetic row.
+        val items = if (!isTopLevelTab(parentId) && children.any { it.isPlayableSong() }) {
             listOf(shuffleItem(parentId)) + children
         } else {
             children
         }
-        LibraryResult.ofItemList(ImmutableList.copyOf(items), params)
+        val resultParams = tabStyleExtras(parentId)?.let { extras ->
+            MediaLibraryService.LibraryParams.Builder().setExtras(extras).build()
+        } ?: params
+        LibraryResult.ofItemList(ImmutableList.copyOf(items), resultParams)
+    }
+
+    private fun isTopLevelTab(parentId: String): Boolean =
+        parentId == MediaId.section(MediaId.LOCAL, "home").raw ||
+            parentId == MediaId.section(MediaId.LOCAL, "recent").raw ||
+            parentId == MediaId.section(MediaId.LOCAL, "browse").raw ||
+            parentId == MediaId.section(MediaId.LOCAL, "library").raw
+
+    /**
+     * Result-params copy of each tab's layout hints. Some Android Auto versions
+     * read the style from the parent item extras, others from the LibraryParams
+     * returned with the children; sending both keeps Home as wide cards.
+     */
+    private fun tabStyleExtras(parentId: String): Bundle? = when (parentId) {
+        MediaId.section(MediaId.LOCAL, "home").raw -> Bundle().apply {
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_GRID_ITEM,
+            )
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            )
+        }
+
+        MediaId.section(MediaId.LOCAL, "recent").raw -> Bundle().apply {
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            )
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            )
+        }
+
+        MediaId.section(MediaId.LOCAL, "browse").raw -> Bundle().apply {
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_GRID_ITEM,
+            )
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            )
+        }
+
+        MediaId.section(MediaId.LOCAL, "library").raw -> Bundle().apply {
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_BROWSABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_CATEGORY_LIST_ITEM,
+            )
+            putInt(
+                MediaConstants.EXTRAS_KEY_CONTENT_STYLE_PLAYABLE,
+                MediaConstants.EXTRAS_VALUE_CONTENT_STYLE_LIST_ITEM,
+            )
+        }
+
+        else -> null
     }
 
     private fun MediaItem.isPlayableSong(): Boolean =
@@ -586,31 +649,30 @@ class LibrarySessionCallback @Inject constructor(
     }
 
     /**
-     * Android Auto shows at most four root tabs, and only browsable items (official
-     * root-hints guidance). Three local sections plus one "Music sources" node, with
-     * the individual sources one level below, keeps every section reachable in the car.
+     * Android Auto's four root tabs: Home, Recents, Browse and Library. Each tab has
+     * its own layout: Home uses wide category cards, Recents/Browse use square cover
+     * grids and Library uses category list rows.
      */
     private fun localSections(): List<MediaContent.Section> = listOf(
+        MediaContent.Section(
+            id = MediaId.section(MediaId.LOCAL, "home"),
+            title = "Home",
+            icon = SectionIcon.HOME,
+        ),
         MediaContent.Section(
             id = MediaId.section(MediaId.LOCAL, "recent"),
             title = "Recents",
             icon = SectionIcon.RECENT,
         ),
         MediaContent.Section(
-            id = MediaId.section(MediaId.LOCAL, "favorites"),
-            title = "Favorites",
-            icon = SectionIcon.FAVORITES,
+            id = MediaId.section(MediaId.LOCAL, "browse"),
+            title = "Browse",
+            icon = SectionIcon.SEARCH,
         ),
         MediaContent.Section(
-            id = MediaId.section(MediaId.LOCAL, "playlists"),
-            title = "Playlists",
+            id = MediaId.section(MediaId.LOCAL, "library"),
+            title = "Library",
             icon = SectionIcon.PLAYLISTS,
-        ),
-        MediaContent.Section(
-            id = MediaId.section(MediaId.LOCAL, "sources"),
-            title = "Music sources",
-            subtitle = "Jellyfin and YouTube",
-            icon = SectionIcon.JELLYFIN,
         ),
     )
 

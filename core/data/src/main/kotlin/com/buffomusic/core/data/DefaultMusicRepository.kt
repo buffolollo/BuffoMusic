@@ -8,6 +8,7 @@ import com.buffomusic.core.domain.RecommendationProvider
 import com.buffomusic.core.model.MediaContent
 import com.buffomusic.core.model.MediaId
 import com.buffomusic.core.model.MediaType
+import com.buffomusic.core.model.SectionIcon
 import com.buffomusic.core.model.SourceInfo
 import com.buffomusic.core.model.StreamInfo
 import com.buffomusic.core.model.upgradeArtworkUri
@@ -63,6 +64,9 @@ class DefaultMusicRepository @Inject constructor(
             parentId.raw == MediaId.ROOT -> sourceSections()
 
             parentId.sourceId == MediaId.LOCAL -> when (parentId.itemId) {
+                "home" -> homeFeed()
+                "browse" -> browseCategories()
+                "library" -> libraryCategories()
                 "recent" -> observeRecent().first()
                 "favorites" -> observeFavorites().first()
                 "sources" -> sourceSections()
@@ -126,6 +130,106 @@ class DefaultMusicRepository @Inject constructor(
     private suspend fun sourceSections(): List<MediaContent.Section> = registry.all()
         .flatMap { it.rootSections() }
         .sortedBy { ROOT_ORDER.indexOf(it.id.sourceId).let { i -> if (i < 0) 99 else i } }
+
+    /**
+     * Android Auto "Home" tab: a fast, personal shelf built from local room data and
+     * the sources' root categories. No playlist probes here so the first car screen
+     * appears immediately.
+     */
+    private suspend fun homeFeed(): List<MediaContent> {
+        val favorites = observeFavorites().first()
+        val recent = observeRecent().first()
+        val localPlaylists = observePlaylists().first()
+        val items = mutableListOf<MediaContent>()
+
+        if (favorites.isNotEmpty()) {
+            items += MediaContent.Section(
+                id = MediaId.section(MediaId.LOCAL, "favorites"),
+                title = "Liked songs",
+                subtitle = trackCount(favorites.size),
+                artworkUri = favorites.firstOrNull()?.artworkUri,
+                icon = SectionIcon.FAVORITES,
+            )
+        }
+        if (recent.isNotEmpty()) {
+            items += MediaContent.Section(
+                id = MediaId.section(MediaId.LOCAL, "recent"),
+                title = "Recently played",
+                subtitle = "Jump back in",
+                artworkUri = recent.firstOrNull()?.artworkUri,
+                icon = SectionIcon.RECENT,
+            )
+        }
+        items += localPlaylists.take(5)
+        items += sourceSections().filterNot {
+            it.id.sourceId == "jellyfin" && it.id.itemId == "playlists"
+        }
+        return items.distinctBy { it.id.raw }.take(14)
+    }
+
+    /** Android Auto "Browse" tab: square category tiles for every source collection. */
+    private suspend fun browseCategories(): List<MediaContent> {
+        val favorites = observeFavorites().first()
+        val localPlaylists = observePlaylists().first()
+        val items = mutableListOf<MediaContent>()
+        if (favorites.isNotEmpty()) {
+            items += MediaContent.Section(
+                id = MediaId.section(MediaId.LOCAL, "favorites"),
+                title = "Favorites",
+                subtitle = trackCount(favorites.size),
+                artworkUri = favorites.firstOrNull()?.artworkUri,
+                icon = SectionIcon.FAVORITES,
+            )
+        }
+        if (localPlaylists.isNotEmpty()) {
+            items += MediaContent.Section(
+                id = MediaId.section(MediaId.LOCAL, "playlists"),
+                title = "Playlists",
+                subtitle = "Local and Jellyfin collections",
+                artworkUri = localPlaylists.firstOrNull()?.artworkUri,
+                icon = SectionIcon.PLAYLISTS,
+            )
+        }
+        items += sourceSections().filterNot {
+            localPlaylists.isNotEmpty() &&
+                it.id.sourceId == "jellyfin" && it.id.itemId == "playlists"
+        }
+        return items.distinctBy { it.id.raw }
+    }
+
+    /** Android Auto "Library" tab: category list rows, in the order Spotify uses. */
+    private suspend fun libraryCategories(): List<MediaContent> {
+        val favorites = observeFavorites().first()
+        val sourceByKey = sourceSections()
+            .filter { it.id.sourceId == "jellyfin" }
+            .associateBy { it.id.itemId }
+        val rows = mutableListOf<MediaContent>()
+        rows += MediaContent.Section(
+            id = MediaId.section(MediaId.LOCAL, "playlists"),
+            title = "Playlists",
+            subtitle = "Local and Jellyfin collections",
+            icon = SectionIcon.PLAYLISTS,
+        )
+        rows += MediaContent.Section(
+            id = MediaId.section(MediaId.LOCAL, "favorites"),
+            title = "Favorites",
+            subtitle = if (favorites.isEmpty()) "No favorites yet" else trackCount(favorites.size),
+            icon = SectionIcon.FAVORITES,
+        )
+        listOf("albums", "artists", "songs", "genres", "recent").forEach { key ->
+            sourceByKey[key]?.let { rows += it }
+        }
+        rows += MediaContent.Section(
+            id = MediaId.section(MediaId.LOCAL, "sources"),
+            title = "Sources",
+            subtitle = "Jellyfin and YouTube",
+            icon = SectionIcon.JELLYFIN,
+        )
+        return rows
+    }
+
+    private fun trackCount(count: Int): String =
+        if (count == 1) "1 track" else "$count tracks"
 
     /**
      * Search is the hottest path (typing, voice, Auto). Cache results per normalized
