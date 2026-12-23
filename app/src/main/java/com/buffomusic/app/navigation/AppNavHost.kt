@@ -1,9 +1,13 @@
 package com.buffomusic.app.navigation
 
+import androidx.compose.animation.EnterTransition
+import androidx.compose.animation.ExitTransition
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -379,6 +383,17 @@ private fun openMedia(navController: NavHostController, rawId: String) {
 }
 
 @Composable
+private fun ScreenSurface(content: @Composable () -> Unit) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(MaterialTheme.colorScheme.background),
+    ) {
+        content()
+    }
+}
+
+@Composable
 private fun AppNavContent(
     navController: NavHostController,
     padding: androidx.compose.foundation.layout.PaddingValues,
@@ -389,58 +404,89 @@ private fun AppNavContent(
     NavHost(
         navController = navController,
         startDestination = HomeRoute,
-        modifier = Modifier.padding(padding),
-        enterTransition = { fadeIn(animationSpec = BuffoMotion.navigation()) },
-        exitTransition = { fadeOut(animationSpec = BuffoMotion.navigation()) },
-        popEnterTransition = { fadeIn(animationSpec = BuffoMotion.navigation()) },
-        popExitTransition = { fadeOut(animationSpec = BuffoMotion.navigation()) },
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(padding),
+        enterTransition = {
+            slideInHorizontally(BuffoMotion.navigationSpatial()) { it }
+        },
+        exitTransition = {
+            slideOutHorizontally(BuffoMotion.navigationSpatial()) { -it / 4 }
+        },
+        popEnterTransition = {
+            slideInHorizontally(BuffoMotion.navigationSpatial()) { -it / 4 }
+        },
+        popExitTransition = {
+            slideOutHorizontally(BuffoMotion.navigationSpatial()) { it }
+        },
     ) {
         composable<HomeRoute> {
-            HomeScreen(
-                onSearch = { navController.navigate(SearchRoute) },
-                onSettings = { navController.navigate(SettingsRoute) },
-                onOpenSection = { navController.navigate(LibraryRoute(it)) },
-                onPlay = onPlay,
-            )
+            ScreenSurface {
+                HomeScreen(
+                    onSearch = { navController.navigate(SearchRoute) },
+                    onSettings = { navController.navigate(SettingsRoute) },
+                    onOpenSection = { navController.navigate(LibraryRoute(it)) },
+                    onPlay = onPlay,
+                )
+            }
         }
 
         composable<SearchRoute> {
-            SearchScreen(
-                onPlay = onPlay,
-                onOpen = { openMedia(navController, it) },
-                onAddToQueue = onAddToQueue,
-                onAddToPlaylist = onAddToPlaylist,
-            )
+            ScreenSurface {
+                SearchScreen(
+                    onPlay = onPlay,
+                    onOpen = { openMedia(navController, it) },
+                    onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = onAddToPlaylist,
+                )
+            }
         }
 
         composable<LibraryRoute> {
-            LibraryScreen(
-                onBack = { navController.navigateUp() },
-                onOpen = { openMedia(navController, it) },
-                onPlay = onPlay,
-                onAddToQueue = onAddToQueue,
-                onAddToPlaylist = onAddToPlaylist,
-            )
+            ScreenSurface {
+                LibraryScreen(
+                    onBack = { navController.navigateUp() },
+                    onOpen = { openMedia(navController, it) },
+                    onPlay = onPlay,
+                    onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = onAddToPlaylist,
+                )
+            }
         }
 
         composable<PlaylistRoute> {
-            PlaylistDetailScreen(
-                onBack = { navController.navigateUp() },
-                onPlay = onPlay,
-                onAddToQueue = onAddToQueue,
-                onAddToPlaylist = onAddToPlaylist,
-            )
+            ScreenSurface {
+                PlaylistDetailScreen(
+                    onBack = { navController.navigateUp() },
+                    onPlay = onPlay,
+                    onAddToQueue = onAddToQueue,
+                    onAddToPlaylist = onAddToPlaylist,
+                )
+            }
         }
 
         composable<SettingsRoute> {
-            SettingsScreen(onBack = { navController.navigateUp() })
+            ScreenSurface {
+                SettingsScreen(onBack = { navController.navigateUp() })
+            }
         }
 
-        composable<PlayerRoute> {
-            PlayerScreen(
-                onBack = { navController.navigateUp() },
-                onAddToPlaylist = onAddToPlaylist,
-            )
+        composable<PlayerRoute>(
+            enterTransition = {
+                slideInVertically(BuffoMotion.navigationSpatial()) { it }
+            },
+            exitTransition = { ExitTransition.None },
+            popEnterTransition = { EnterTransition.None },
+            popExitTransition = {
+                slideOutVertically(BuffoMotion.navigationSpatial()) { it }
+            },
+        ) {
+            ScreenSurface {
+                PlayerScreen(
+                    onBack = { navController.navigateUp() },
+                    onAddToPlaylist = onAddToPlaylist,
+                )
+            }
         }
     }
 }

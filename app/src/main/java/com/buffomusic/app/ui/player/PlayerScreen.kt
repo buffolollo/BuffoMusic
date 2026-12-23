@@ -155,6 +155,7 @@ fun PlayerScreen(
     val progress by viewModel.progress.collectAsStateWithLifecycle()
     val controller by viewModel.controller.collectAsStateWithLifecycle()
     val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val upNext by viewModel.upNext.collectAsStateWithLifecycle()
     val favoriteIds by viewModel.favoriteIds.collectAsStateWithLifecycle()
     val repeatMode by viewModel.repeatMode.collectAsStateWithLifecycle()
     val shuffleEnabled by viewModel.shuffleEnabled.collectAsStateWithLifecycle()
@@ -171,11 +172,6 @@ fun PlayerScreen(
         "${currentQueueIndex + 1} / ${queue.size}"
     } else {
         null
-    }
-    val upNext = if (currentQueueIndex >= 0) {
-        queue.getOrNull(currentQueueIndex + 1)
-    } else {
-        queue.getOrNull(1)
     }
 
     val addToPlaylist = {

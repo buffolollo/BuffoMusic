@@ -2,6 +2,7 @@ package com.buffomusic.app.ui.theme
 
 import androidx.compose.animation.core.FiniteAnimationSpec
 import androidx.compose.animation.core.spring
+import androidx.compose.ui.unit.IntOffset
 
 /**
  * Springs everywhere — no hardcoded tween(durationMillis). Spatial specs are slightly
@@ -16,4 +17,8 @@ object BuffoMotion {
 
     /** Fast, overshoot-free fade for page transitions (settles in ~120 ms). */
     fun <T> navigation(): FiniteAnimationSpec<T> = spring(dampingRatio = 1f, stiffness = 900f)
+
+    /** Critically damped slide for screen transitions and predictive back. */
+    fun navigationSpatial(): FiniteAnimationSpec<IntOffset> =
+        spring(dampingRatio = 1f, stiffness = 500f)
 }

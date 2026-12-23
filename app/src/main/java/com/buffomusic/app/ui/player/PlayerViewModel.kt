@@ -2,6 +2,7 @@ package com.buffomusic.app.ui.player
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.media3.common.C
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.Timeline
@@ -53,6 +54,9 @@ class PlayerViewModel @Inject constructor(
     private val _queue = MutableStateFlow<List<QueueItem>>(emptyList())
     val queue: StateFlow<List<QueueItem>> = _queue
 
+    private val _upNext = MutableStateFlow<QueueItem?>(null)
+    val upNext: StateFlow<QueueItem?> = _upNext.asStateFlow()
+
     private val _progress = MutableStateFlow(0f)
     val progress: StateFlow<Float> = _progress.asStateFlow()
 
@@ -78,6 +82,7 @@ class PlayerViewModel @Inject constructor(
 
         override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
             _shuffleEnabled.value = shuffleModeEnabled
+            rebuildQueue()
         }
     }
 
@@ -86,6 +91,7 @@ class PlayerViewModel @Inject constructor(
             playback.controller.collect { ctrl ->
                 if (ctrl == null) {
                     _queue.value = emptyList()
+                    _upNext.value = null
                     return@collect
                 }
                 if (ctrl !== listenedController) {
@@ -103,11 +109,12 @@ class PlayerViewModel @Inject constructor(
     private fun rebuildQueue() {
         val ctrl = playback.controller.value ?: run {
             _queue.value = emptyList()
+            _upNext.value = null
             return
         }
         val count = ctrl.mediaItemCount
         val currentIndex = ctrl.currentMediaItemIndex
-        _queue.value = (0 until count).mapNotNull { index ->
+        val items = (0 until count).mapNotNull { index ->
             val item = runCatching { ctrl.getMediaItemAt(index) }.getOrNull() ?: return@mapNotNull null
             val meta = item.mediaMetadata
             QueueItem(
@@ -118,6 +125,13 @@ class PlayerViewModel @Inject constructor(
                 artworkUri = upgradeArtworkUri(meta.artworkUri?.toString()),
                 isCurrent = index == currentIndex,
             )
+        }
+        _queue.value = items
+        val nextIndex = ctrl.nextMediaItemIndex
+        _upNext.value = if (nextIndex != C.INDEX_UNSET) {
+            items.firstOrNull { it.index == nextIndex }
+        } else {
+            null
         }
     }
 
@@ -231,6 +245,7 @@ class PlayerViewModel @Inject constructor(
         if (current !in 0 until player.mediaItemCount) {
             player.clearMediaItems()
             _queue.value = emptyList()
+            _upNext.value = null
             return
         }
         val keep = player.getMediaItemAt(current)
@@ -271,10 +286,7 @@ class PlayerViewModel @Inject constructor(
     fun skipNext() {
         viewModelScope.launch {
             val player = playback.awaitController() ?: return@launch
-            val atEnd = player.mediaItemCount <= 1 ||
-                (player.currentMediaItemIndex >= player.mediaItemCount - 1 &&
-                    player.repeatMode == Player.REPEAT_MODE_OFF)
-            if (!atEnd) {
+            if (player.hasNextMediaItem()) {
                 player.seekToNextMediaItem()
                 return@launch
             }
@@ -328,17 +340,45 @@ class PlayerViewModel @Inject constructor(
     }
 
     fun cycleRepeat() {
-        val player = controller.value ?: return
-        player.repeatMode = when (player.repeatMode) {
+        controller.value?.let { player ->
+            applyNextRepeatMode(player)
+            return
+        }
+        viewModelScope.launch {
+            val player = playback.awaitController() ?: return@launch
+            applyNextRepeatMode(player)
+        }
+    }
+
+    private fun applyNextRepeatMode(player: MediaController) {
+        if (!player.isCommandAvailable(Player.COMMAND_SET_REPEAT_MODE)) return
+        val next = when (player.repeatMode) {
             Player.REPEAT_MODE_OFF -> Player.REPEAT_MODE_ALL
             Player.REPEAT_MODE_ALL -> Player.REPEAT_MODE_ONE
             else -> Player.REPEAT_MODE_OFF
         }
+        player.repeatMode = next
+        _repeatMode.value = next
+        rebuildQueue()
     }
 
     fun toggleShuffle() {
-        val player = controller.value ?: return
-        player.shuffleModeEnabled = !player.shuffleModeEnabled
+        controller.value?.let { player ->
+            applyToggleShuffle(player)
+            return
+        }
+        viewModelScope.launch {
+            val player = playback.awaitController() ?: return@launch
+            applyToggleShuffle(player)
+        }
+    }
+
+    private fun applyToggleShuffle(player: MediaController) {
+        if (!player.isCommandAvailable(Player.COMMAND_SET_SHUFFLE_MODE)) return
+        val next = !player.shuffleModeEnabled
+        player.shuffleModeEnabled = next
+        _shuffleEnabled.value = next
+        rebuildQueue()
     }
 
     override fun onCleared() {
